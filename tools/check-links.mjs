@@ -22,3 +22,7 @@ test('damaged links give null', async () => {
   for (const bad of [undefined, null, '', '#', '#s=', '#s=A', '#s=!!', '#snowman', h.slice(0, -4), h + 'AAAA', '#s=' + 'A'.repeat(5000), h.slice(0, 20) + (h[20] === 'A' ? 'B' : 'A') + h.slice(21)]) assert.equal(await decodeShare(bad), null);
   for (let i = 0; i < 3000; i++) await decodeShare('#s=' + Buffer.from(Array.from({ length: i % 90 }, () => Math.random() * 256)).toString('base64url'));
 });
+test('HTML in a message stays ordinary characters', async () => {
+  for (const m of ['<img src=x onerror=alert(1)>', '<script>alert(1)</script>', '&lt;b&gt;', '"><svg onload=alert(1)>', 'javascript:alert(1)']) assert.equal((await decodeShare(await encodeShare({ state: at(-9), message: m }))).message, m);
+});
+test('messages only reach the page as text', () => { for (const f of ['party.js', 'link.js']) assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/.test(t(f)), f); });
