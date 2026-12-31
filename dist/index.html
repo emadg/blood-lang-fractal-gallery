@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-seiHB2CRcV9EteVprYg3uo1LBuCOoLX9q7rZQKU3mCE=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nWQjDumLNyyFVGPaUhtb2Vak6eo92NhLWvCkx6elHpY=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3CclipPath%20id%3D%22c%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%2F%3E%3C%2FclipPath%3E%3Cg%20clip-path%3D%22url(%23c)%22%3E%3Cpath%20d%3D%22M0%200h32v32H0z%22%20fill%3D%22%231f6f9c%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2218.5%22%20r%3D%2212.5%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M4%2028q12%204.4%2024%200l2%204H2z%22%20fill%3D%22%23d3202f%22%2F%3E%3Cg%20fill%3D%22%2317202b%22%3E%3Ccircle%20cx%3D%2211.2%22%20cy%3D%2217.4%22%20r%3D%221.9%22%2F%3E%3Ccircle%20cx%3D%2220.8%22%20cy%3D%2217.4%22%20r%3D%221.9%22%2F%3E%3Ccircle%20cx%3D%2212.6%22%20cy%3D%2224.6%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2214.2%22%20cy%3D%2225.7%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2226.1%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2217.8%22%20cy%3D%2225.7%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2219.4%22%20cy%3D%2224.6%22%20r%3D%22.65%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M14.8%2019.2v4l9.4-1.6z%22%20fill%3D%22%23f47c20%22%2F%3E%3Cpath%20d%3D%22M4.6%2013a11.4%209.6%200%200%201%2022.8%200z%22%20fill%3D%22%23d3202f%22%2F%3E%3Crect%20x%3D%223%22%20y%3D%2210.6%22%20width%3D%2226%22%20height%3D%224.4%22%20rx%3D%222.2%22%20fill%3D%22%23ffd9dc%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%223.8%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <meta property="og:title" content="How many snowmen can you find?">
@@ -862,7 +862,7 @@ function* copyHere(v, spots) {
 }
 
 /* ---------- New Year greeting ---------- */
-const startParty = ({ host, message, onClose }) => {
+const startParty = ({ host, message, onExplore, onClose }) => {
   const MAX = 900, TAU = Math.PI * 2, STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const COLOURS = ['#ffd27a', '#ff6f61', '#fffaf0', '#9fdcff', '#7dffb2'], [GOLD, CORAL, WHITE, ICE, GREEN] = [0, 1, 2, 3, 4];
   // drag (1/s), sink (terminal fall speed in radii/s), life (s), trail sample step (s), radius
@@ -1079,7 +1079,7 @@ const startParty = ({ host, message, onClose }) => {
     if (closing && !busy()) stop();
   };
 
-  explore.addEventListener('click', close);
+  explore.addEventListener('click', () => { close(); onExplore?.(); });
   more.addEventListener('click', () => {
     if (done || closing) return;
     if (STILL) { seed++; still(); } else volley(10, .11);
@@ -1553,7 +1553,8 @@ const openLink = async hash => {
   const got = await decodeShare(hash); if (!got) { note('This share link is damaged, so it could not be opened.'); return false; }
   const { look: l, copy: c } = got.state; let { x, y, r } = got.state;
   halt(); spin = null; Object.assign(look, l); copy = c; setPanel(false); if (party) party.stop();
-  party = startParty({ host: $('room'), message: rude(got.message) ? '' : got.message, onClose: () => { party = null; } });
+  party = startParty({ host: $('room'), message: rude(got.message) ? '' : got.message, onExplore: () => { if (!phone || sideways.matches) setPanel(true); }, onClose: () => { party = null; } });
+  // Explore opens Controls, except on an upright phone, where they would cover the snowman.
   // Frame the shared spot in the space the card leaves free.
   const { width: w, height: h } = $('room').getBoundingClientRect(), taken = Math.min(h * .45, document.querySelector('.party').getBoundingClientRect().bottom), small = Math.min(w, h);
   r = clampR(r + Math.log2(small / Math.min(w, h - taken))); const e = Math.floor(r), [dx, dy] = toPlane([0, taken / small]), k = 2 ** (r - e); x += big(dx * k, e); y += big(dy * k, e);

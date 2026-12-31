@@ -1,5 +1,5 @@
 /* ---------- New Year greeting ---------- */
-const startParty = ({ host, message, onClose }) => {
+const startParty = ({ host, message, onExplore, onClose }) => {
   const MAX = 900, TAU = Math.PI * 2, STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const COLOURS = ['#ffd27a', '#ff6f61', '#fffaf0', '#9fdcff', '#7dffb2'], [GOLD, CORAL, WHITE, ICE, GREEN] = [0, 1, 2, 3, 4];
   // drag (1/s), sink (terminal fall speed in radii/s), life (s), trail sample step (s), radius
@@ -216,7 +216,7 @@ const startParty = ({ host, message, onClose }) => {
     if (closing && !busy()) stop();
   };
 
-  explore.addEventListener('click', close);
+  explore.addEventListener('click', () => { close(); onExplore?.(); });
   more.addEventListener('click', () => {
     if (done || closing) return;
     if (STILL) { seed++; still(); } else volley(10, .11);
