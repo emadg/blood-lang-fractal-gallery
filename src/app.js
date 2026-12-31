@@ -41,7 +41,7 @@ const HOME = { x: big(-.65, 0), y: 0n, r: Math.log2(1.3) };
 const view = { ...HOME };
 const look = { pal: 0, bands: .6, shift: .08, relief: .55, detail: 0, cycle: false, a: 0 };
 const smooth = !matchMedia('(prefers-reduced-motion:reduce)').matches;
-const phone = matchMedia('(max-width:820px)').matches;
+const phone = matchMedia('(max-width:820px),(max-height:500px) and (orientation:landscape)').matches;
 let changed = 0, version = 1, flight = null, moving = 0;
 // look.a is how far the picture is turned clockwise, in degrees. Screen offsets turn into plane offsets.
 const rot = a => [Math.cos(a * Math.PI / 180), Math.sin(a * Math.PI / 180)], whole = a => (a % 360 + 360) % 360;
@@ -470,6 +470,16 @@ $('share').onclick = () => openShare({
 });
 addEventListener('hashchange', () => { if (location.hash.startsWith('#s=')) openLink(location.hash); });
 
+// Once per device, a phone held upright is told that sideways shows more. Turning it takes the tip away.
+const suggestTurn = () => {
+  const upright = matchMedia('(max-width:560px) and (orientation:portrait) and (pointer:coarse)'); let told = false; try { told = !!localStorage.getItem('turn-tip'); } catch { }
+  if (told || !upright.matches) return;
+  setTimeout(() => {
+    if (!upright.matches || !$('note').hidden || !$('panel').hidden || document.querySelector('dialog[open]')) return;
+    const words = 'Turn your phone sideways for a wider view.'; note(words, 6000); try { localStorage.setItem('turn-tip', '1'); } catch { }
+    upright.addEventListener('change', () => { if ($('note').textContent === words) $('note').hidden = true; }, { once: true });
+  }, 3500);
+};
 const boot = async saved => {
   const raw = Uint8Array.from(atob(ENGINE), c => c.charCodeAt(0));
   blood = (await WebAssembly.instantiate(raw, {})).instance.exports; blood.__wasm_call_ctors();
@@ -477,6 +487,7 @@ const boot = async saved => {
   else if (location.hash === '#snowman' || location.hostname.startsWith('snowman.')) { look.pal = SNOW; look.a = 90; Object.assign(view, STANDING); }
   setPanel(!phone); showLook(); showSaved(); resize(); new ResizeObserver(resize).observe(cv); requestAnimationFrame(frame);
   if (!p && location.hash.startsWith('#s=')) openLink(location.hash);
+  else suggestTurn();
 };
 const begin = d => boot(d).catch(e => { $('fail').textContent = 'The explorer could not start: ' + e.message; $('fail').hidden = false; });
 const hot = window.claude && window.claude.hot;

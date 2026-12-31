@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DGL2vURcnV4Ihxcx8rqx3Leu6vAM60N4fLXel6tfmWQ=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+9Tk6sUUo5Nrh0Wlr6KX5q0v6cTJ0/4b2IGporaZiyA=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3CclipPath%20id%3D%22c%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%2F%3E%3C%2FclipPath%3E%3Cg%20clip-path%3D%22url(%23c)%22%3E%3Cpath%20d%3D%22M0%200h32v32H0z%22%20fill%3D%22%231f6f9c%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2218.5%22%20r%3D%2212.5%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M4%2028q12%204.4%2024%200l2%204H2z%22%20fill%3D%22%23d3202f%22%2F%3E%3Cg%20fill%3D%22%2317202b%22%3E%3Ccircle%20cx%3D%2211.2%22%20cy%3D%2217.4%22%20r%3D%221.9%22%2F%3E%3Ccircle%20cx%3D%2220.8%22%20cy%3D%2217.4%22%20r%3D%221.9%22%2F%3E%3Ccircle%20cx%3D%2212.6%22%20cy%3D%2224.6%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2214.2%22%20cy%3D%2225.7%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2226.1%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2217.8%22%20cy%3D%2225.7%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2219.4%22%20cy%3D%2224.6%22%20r%3D%22.65%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M14.8%2019.2v4l9.4-1.6z%22%20fill%3D%22%23f47c20%22%2F%3E%3Cpath%20d%3D%22M4.6%2013a11.4%209.6%200%200%201%2022.8%200z%22%20fill%3D%22%23d3202f%22%2F%3E%3Crect%20x%3D%223%22%20y%3D%2210.6%22%20width%3D%2226%22%20height%3D%224.4%22%20rx%3D%222.2%22%20fill%3D%22%23ffd9dc%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%223.8%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <meta property="og:title" content="How many snowmen can you find?">
@@ -82,14 +82,19 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
 .two{display:flex;gap:8px;margin-top:8px}.two .btn{flex:1;background:var(--pool)}.two .btn:hover{background:var(--line)}
 #note{left:50%;top:14px;transform:translateX(-50%);padding:10px 16px;font-weight:600;max-width:80vw;z-index:3}
 #fail{position:fixed;inset:0;display:grid;place-content:center;padding:24px;background:var(--deep);text-align:center;font-size:18px}
-@media(max-width:820px){
+@media(max-width:560px),(max-width:820px) and (min-height:501px){
  #panel{top:auto;height:56vh;width:100%;z-index:2;padding-bottom:calc(var(--depth,150px) + 20px)}
  #about{padding-top:16px}#top h1{font-size:18px}
- #depth{padding-bottom:10px}
+ #depth{padding-bottom:10px}#note{top:56px;width:max-content;max-width:calc(100vw - 32px)}
  #pin{padding-bottom:8px}#pin h3{position:absolute;margin:0;height:1px;overflow:hidden;opacity:0}#pin #colours{margin-top:8px}#pals{grid-template-columns:repeat(8,1fr);gap:5px}#pals button{height:36px}
  #pin #cocoa{margin-top:10px;padding:5px 12px}#cocoa br,#cocoa .cold{display:none}#cocoa>span:first-child{font-size:20px}
 }
 @media(max-height:560px){#pin{position:static}}
+@media(min-width:561px) and (max-height:500px) and (orientation:landscape){      /* a phone held sideways: controls beside the picture */
+ #room:has(#panel:not([hidden])) #gl{width:calc(100% - 280px)}#panel{width:280px;padding-bottom:20px}#about{padding-top:52px}
+ #top h1{font-size:18px}#depth{width:206px;padding:8px 14px 6px}#mag{font-size:28px;padding-right:80px}#like,#brag span{display:none}#music{right:2px;top:2px}
+ #found{font-size:15px}#brag{margin-left:-8px}#depth .row{flex-wrap:wrap;margin:0 -12px}#depth .btn{padding:0 8px;gap:4px;font-size:15px}#depth input{order:-1;flex:1 0 100%;margin:0 12px;width:auto;min-width:0;flex-basis:calc(100% - 24px)}#home{margin-left:auto}
+}
 @media(prefers-reduced-motion:reduce){.btn{transition:none}}
 .share {
   width: min(440px, calc(100vw - 24px));
@@ -1126,7 +1131,7 @@ const HOME = { x: big(-.65, 0), y: 0n, r: Math.log2(1.3) };
 const view = { ...HOME };
 const look = { pal: 0, bands: .6, shift: .08, relief: .55, detail: 0, cycle: false, a: 0 };
 const smooth = !matchMedia('(prefers-reduced-motion:reduce)').matches;
-const phone = matchMedia('(max-width:820px)').matches;
+const phone = matchMedia('(max-width:820px),(max-height:500px) and (orientation:landscape)').matches;
 let changed = 0, version = 1, flight = null, moving = 0;
 // look.a is how far the picture is turned clockwise, in degrees. Screen offsets turn into plane offsets.
 const rot = a => [Math.cos(a * Math.PI / 180), Math.sin(a * Math.PI / 180)], whole = a => (a % 360 + 360) % 360;
@@ -1555,6 +1560,16 @@ $('share').onclick = () => openShare({
 });
 addEventListener('hashchange', () => { if (location.hash.startsWith('#s=')) openLink(location.hash); });
 
+// Once per device, a phone held upright is told that sideways shows more. Turning it takes the tip away.
+const suggestTurn = () => {
+  const upright = matchMedia('(max-width:560px) and (orientation:portrait) and (pointer:coarse)'); let told = false; try { told = !!localStorage.getItem('turn-tip'); } catch { }
+  if (told || !upright.matches) return;
+  setTimeout(() => {
+    if (!upright.matches || !$('note').hidden || !$('panel').hidden || document.querySelector('dialog[open]')) return;
+    const words = 'Turn your phone sideways for a wider view.'; note(words, 6000); try { localStorage.setItem('turn-tip', '1'); } catch { }
+    upright.addEventListener('change', () => { if ($('note').textContent === words) $('note').hidden = true; }, { once: true });
+  }, 3500);
+};
 const boot = async saved => {
   const raw = Uint8Array.from(atob(ENGINE), c => c.charCodeAt(0));
   blood = (await WebAssembly.instantiate(raw, {})).instance.exports; blood.__wasm_call_ctors();
@@ -1562,6 +1577,7 @@ const boot = async saved => {
   else if (location.hash === '#snowman' || location.hostname.startsWith('snowman.')) { look.pal = SNOW; look.a = 90; Object.assign(view, STANDING); }
   setPanel(!phone); showLook(); showSaved(); resize(); new ResizeObserver(resize).observe(cv); requestAnimationFrame(frame);
   if (!p && location.hash.startsWith('#s=')) openLink(location.hash);
+  else suggestTurn();
 };
 const begin = d => boot(d).catch(e => { $('fail').textContent = 'The explorer could not start: ' + e.message; $('fail').hidden = false; });
 const hot = window.claude && window.claude.hot;
