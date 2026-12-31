@@ -128,6 +128,10 @@ function* copyClicked(v, q, slack = 0, least = -5) {
   }
   return null;
 }
+// Whether a point is on the body or head of the whole set; a copy's points are first turned and scaled to match.
+const onSnowman = (x, y) => { const p = (x - .25) ** 2 + y * y; return p * (p + x - .25) < y * y / 4 || (x + 1) ** 2 + y * y < 1 / 16; };
+// Whether the view has zoomed so far past a dressed snowman that any shape on screen is another, smaller one beside it.
+const farInside = (copy, r) => r < copy.s - 3;
 // The snowman the view has stopped at, judged by the period most of the inside points share.
 function* copyHere(v, spots) {
   const count = {}, at = {}; for (const [n, q] of yield* scan(v, spots, v.r - 1.2, 20000)) { count[n] = (count[n] || 0) + 1; at[n] = at[n] || q; }

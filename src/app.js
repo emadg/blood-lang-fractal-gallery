@@ -187,7 +187,7 @@ const levels = (s, snap) => {
 // Points of the picture on screen, as plane offsets in units of the view: [iterations, offset, distance].
 const cells = () => { const j = shown, m = Math.min(j.w, j.h), out = []; for (let i = 0; i < GRID * GRID; i++) { const q = [((i % GRID + .5) / GRID - .5) * 2 * j.w / m, ((Math.floor(i / GRID) + .5) / GRID - .5) * 2 * j.h / m]; out.push([gridF[i * 4], toPlane(q), Math.hypot(...q)]); } return out; };
 const dressNearby = () => {                 // uses the sample just read back
-  if (view.r > -1.5 || (copy && bodyAt(view)[4])) return;
+  if (view.r > -1.5 || (copy && bodyAt(view)[4] && !farInside(copy, view.r))) return;
   const inside = cells().filter(c => c[0] < 0 && c[2] < 1.2).sort((a, b) => a[2] - b[2]), every = Math.ceil(inside.length / 40);
   const got = inside.length && settle(copyHere({ ...view }, inside.filter((c, i) => !(i % every)).map(c => c[1])), 90); if (got) { copy = got; recolour = true; }
 };
@@ -325,9 +325,12 @@ const clicked = ev => {
   if (look.pal !== SNOW || !shown || shown.coarse || shown.version !== version) return;
   const inside = insideNear(ev), q = inside ? inside.q : unit(ev), half = Math.min(cv.clientWidth, cv.clientHeight) / 2;
   const asked = helping !== null && Math.abs(view.r - helping) < 8, e = Math.floor(view.r), k = 2 ** (view.r - e), off = c => Math.hypot(num(view.x - c.x, e) + q[0] * k, num(view.y - c.y, e) + q[1] * k) / 2 ** (c.s - e);
-  const x = num(view.x, 0) + q[0] * 2 ** view.r, y = num(view.y, 0) + q[1] * 2 ** view.r, p = (x - .25) ** 2 + y * y;
-  if (p * (p + x - .25) < y * y / 4 || (x + 1) ** 2 + y * y < 1 / 16) return;      // on the big snowman itself
-  if (copy && bodyAt(view)[4] && off(copy) < 1.4) return;                         // on one that is already dressed
+  const x = num(view.x, 0) + q[0] * 2 ** view.r, y = num(view.y, 0) + q[1] * 2 ** view.r;
+  if (onSnowman(x, y)) return;                                                     // on the big snowman itself
+  if (copy && bodyAt(view)[4] && off(copy) < 1.4) {                               // on or beside one that is already dressed
+    const m = 2 ** (e - copy.s), dx = (num(view.x - copy.x, e) + q[0] * k) * m, dy = (num(view.y - copy.y, e) + q[1] * k) * m, co = Math.cos(copy.a), si = Math.sin(copy.a);
+    if (!farInside(copy, view.r) || onSnowman(dx * co + dy * si, dy * co - dx * si)) return;
+  }
   if (!inside || inside.area < SMALLEST ** 2 * .8) { if (inside || asked) note(TINY); return; }
   hunt = { it: copyClicked({ ...view }, q, REACH / half, Math.log2(SMALLEST / half)), born: performance.now(), late: 15000, say: 'Checking whether that is a snowman…', then: (got, tooSlow) => {
     if (got && got.small) { note(TINY); return; }
