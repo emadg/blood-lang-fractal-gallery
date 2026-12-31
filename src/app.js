@@ -1,0 +1,345 @@
+const $ = id => document.getElementById(id);
+const fail = t => { $('fail').textContent = t; $('fail').hidden = false; throw new Error(t); };
+
+/* ---------- Numbers: positions are BigInts with 1056 fraction bits ---------- */
+const F = 1056, ONE = 1n << 1056n, DEEPEST = -1000;
+const shl = (b, n) => n >= 0 ? b << BigInt(n) : b >> BigInt(-n);
+const big = (m, e) => shl(BigInt(Math.round(m * 2 ** 50)), F + e - 50);          // m * 2^e
+const num = (b, e) => Number(shl(b, 60 - F - e)) / 2 ** 60;                      // b / 2^e
+const bits = b => (b < 0n ? -b : b).toString(2).length - F;
+const parse = s => { const m = /^(-?)(\d)(?:\.(\d+))?$/.exec(s); if (!m) return null; const f = m[3] || '0'; const v = (BigInt(m[2] + f) << BigInt(F)) / 10n ** BigInt(f.length); return m[1] ? -v : v; };
+const text = (b, digits) => { const n = b < 0n; if (n) b = -b; const s = ((b * 10n ** BigInt(digits) + ONE / 2n) >> BigInt(F)).toString().padStart(digits + 1, '0'); return (n ? '-' : '') + s.slice(0, -digits) + '.' + s.slice(-digits); };
+
+/* ---------- Blood engine: reference orbits ---------- */
+let blood;
+const orbit = (x, y, n, max) => {
+  const inp = blood.blood_alloc(n * 16, 16) >>> 0, out = blood.blood_alloc(max * 16, 16) >>> 0;
+  if (!inp || !out) fail('The page ran out of memory. Reload to start again.');
+  const u = new Uint32Array(blood.memory.buffer, inp, n * 4).fill(0);
+  [x, y].forEach((v, k) => { let b = BigInt.asUintN(32 * n, v >> BigInt(F - 32 * (n - 1))); for (let i = 0; i < n; i++) { u[(2 + k) * n + i] = Number(b & 0xffffffffn); b >>= 32n; } });
+  const c = blood.orbit(0, inp, n, inp + 4 * n, n, inp + 8 * n, n, inp + 12 * n, n, out, max * 4) >>> 0;
+  const r = new Float32Array(blood.memory.buffer, out, c * 4).slice();
+  blood.blood_free(out, max * 16); blood.blood_free(inp, n * 16);
+  return r;
+};
+
+/* ---------- State ---------- */
+const PALETTES = [
+  ['Classic', '#071033', '#000764 #206bcb #edffff #ffaa00 #3a0f05'],
+  ['Reef', '#03181d', '#00313b #00a6a6 #f3ffd9 #ff7a59 #7b1e4b'],
+  ['Peacock', '#0b1020', '#10254f #0077a8 #1fd3a2 #e9f56b #1b6b4a'],
+  ['Ember', '#160505', '#240808 #a31515 #ff6b1a #ffe58a #5a1836'],
+  ['Orchard', '#101a08', '#1d3b12 #86b817 #fff3b0 #e8432e #5c1230'],
+  ['Candy', '#1c0a24', '#38125e #e0338b #ffd3e8 #37c8e8 #1b3f9c'],
+  ['Glacier', '#050d18', '#0b2545 #3f8fc4 #ffffff #8fb8d6 #1c3d63'],
+  ['Festival', '#120a14', '#e63946 #ffb703 #f1faee #2a9d8f #3a2b7d'],
+];
+const HOME = { x: big(-.65, 0), y: 0n, r: Math.log2(1.3) };
+const view = { ...HOME };
+const look = { pal: 0, bands: .6, shift: .08, relief: .55, detail: 0, cycle: false };
+const smooth = !matchMedia('(prefers-reduced-motion:reduce)').matches;
+const phone = matchMedia('(max-width:820px)').matches;
+let changed = 0, version = 1, flight = null, moving = 0;
+const touch = () => { changed = performance.now(); version++; };
+let boost = 1;                              // doubles while pixels still escape near the limit
+const LIMIT = 250000, maxIter = r => Math.round(Math.min(LIMIT, (500 + 80 * Math.max(0, HOME.r - r)) * boost * 2 ** look.detail));
+
+/* ---------- GPU ---------- */
+const cv = $('gl'), gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+if (!gl) fail('This explorer needs WebGL 2. Turn on hardware acceleration in your browser, or open it in another one.');
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); $('fail').textContent = 'The graphics card stopped responding. Reload the page to carry on.'; $('fail').hidden = false; });
+const program = fs => {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) fail('Shader: ' + gl.getShaderInfoLog(h)); gl.attachShader(p, h); }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('Shader: ' + gl.getProgramInfoLog(p));
+  const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
+  return { p, u };
+};
+const pStep = program(STEP), pKeep = program(KEEP), pCol = program(COLOUR), pShow = program(SHOW);
+const tex = (target, filter) => { const t = gl.createTexture(); gl.bindTexture(target, t); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(target, k, filter); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(target, k, gl.CLAMP_TO_EDGE); return t; };
+const target2d = (fmt, w, h, filter) => { const t = tex(gl.TEXTURE_2D, filter); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f, w, h }; };
+const bind = (unit, t, kind = gl.TEXTURE_2D) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, t); };
+const draw = (fb, w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+gl.bindVertexArray(gl.createVertexArray());
+
+const LAYERS = 4, GRID = 48;
+const grid = target2d(gl.RGBA32UI, GRID, GRID, gl.NEAREST), gridData = new Uint32Array(GRID * GRID * 4), gridF = new Float32Array(gridData.buffer);
+let W = 0, H = 0, state = [], slots = [];
+const resize = () => {
+  const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+  const s = Math.min(devicePixelRatio || 1, 2, Math.sqrt((phone ? 9e5 : 1.9e6) / (w * h)));
+  const nw = Math.max(2, Math.round(w * s)), nh = Math.max(2, Math.round(h * s)); if (nw === W && nh === H) return;
+  for (const a of state) { gl.deleteTexture(a.t); gl.deleteFramebuffer(a.f); }
+  for (const a of slots) { gl.deleteTexture(a.res); a.fbs.forEach(f => gl.deleteFramebuffer(f)); gl.deleteTexture(a.img.t); gl.deleteFramebuffer(a.img.f); }
+  W = cv.width = nw; H = cv.height = nh;
+  state = [0, 1].map(() => target2d(gl.RGBA32UI, W, H, gl.NEAREST));
+  slots = [0, 1].map(() => {
+    const res = tex(gl.TEXTURE_2D_ARRAY, gl.NEAREST); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RG32UI, W, H, LAYERS);
+    const fbs = [...Array(LAYERS)].map((_, i) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, res, 0, i); return f; });
+    return { res, fbs, img: target2d(gl.RGBA8, W, H, gl.LINEAR), job: null };
+  });
+  job = null; shown = null; touch();
+};
+
+const palTex = tex(gl.TEXTURE_2D, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const setPalette = () => {
+  const s = PALETTES[look.pal][2].split(' ').map(rgb), d = new Uint8Array(1024 * 4);
+  for (let i = 0; i < 1024; i++) { const p = i / 1024 * s.length, k = Math.floor(p), f = p - k, t = f * f * (3 - 2 * f), a = s[k], b = s[(k + 1) % s.length]; for (let c = 0; c < 3; c++) d[i * 4 + c] = Math.sqrt(a[c] ** 2 * (1 - t) + b[c] ** 2 * t); d[i * 4 + 3] = 255; }
+  bind(0, palTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1024, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+};
+
+/* ---------- Reference orbits, reused while the view stays near them ---------- */
+let refs = [];
+const offset = (v, r) => { const e = Math.floor(v.r); return [num(v.x - r.x, e), num(v.y - r.y, e)]; };
+const makeRef = (x, y, r, iters) => {
+  const n = Math.min(34, Math.max(4, Math.ceil((90 - r) / 32) + 1));
+  const d = orbit(x, y, n, iters + 2), len = d.length / 4, h = Math.ceil(len / 2048), t = tex(gl.TEXTURE_2D, gl.NEAREST);
+  const full = new Float32Array(2048 * h * 4); full.set(d);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 2048, h, 0, gl.RGBA, gl.FLOAT, full);
+  const ref = { x, y, r, bits: 32 * (n - 1), end: len - 1, cap: len < iters + 2 ? Infinity : iters, t };
+  refs.unshift(ref); for (const old of refs.splice(4)) if (!(job && job.ref === old)) gl.deleteTexture(old.t);
+  return ref;
+};
+const refFor = (v, iters) => refs.find(r => { if (r.bits < 60 - v.r || r.cap < iters) return false; const [a, b] = offset(v, r); return Math.hypot(a, b) < 5; })
+  || makeRef(v.x, v.y, v.r - 40, Math.ceil(iters * 1.4));
+
+/* ---------- Drawing jobs: a quick coarse one while moving, then full detail ---------- */
+let job = null, shown = null, rate = 4e7, lo = 0, hi = 60, loT = 0, hiT = 60, first = true, dirty = true;
+const JIT = [[0, 0], [.5, .25], [-.25, .5], [.25, -.5]];
+const start = coarse => {
+  const v = { ...view }, iters = maxIter(v.r), slot = slots.find(s => !shown || s !== shown.slot), div = coarse ? (phone ? 2 : 2.5) : 1;
+  job = { v, version, coarse, slot, iters, w: Math.ceil(W / div), h: Math.ceil(H / div), n: 0, layer: 0, ref: refFor(v, iters), born: performance.now(), probe: performance.now(), stop: Infinity };
+};
+const sample = j => {                       // read a 48 x 48 summary back from the GPU
+  gl.useProgram(pKeep.p); bind(0, state[0].t); gl.uniform1i(pKeep.u.uS, 0); gl.uniform1f(pKeep.u.uOpen, -2); gl.uniform2f(pKeep.u.uGrid, j.w / GRID, j.h / GRID);
+  draw(grid.f, GRID, GRID); gl.readPixels(0, 0, GRID, GRID, gl.RGBA_INTEGER, gl.UNSIGNED_INT, gridData);
+  let open = 0; const mu = []; for (let i = 0; i < GRID * GRID; i++) { const v = gridF[i * 4]; if (v < 0) open++; else mu.push(v); }
+  return { open, mu: mu.sort((a, b) => a - b) };
+};
+const sampleSlot = j => { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, j.slot.fbs[0]); const row = new Uint32Array(j.w * 4), y0 = i => Math.min(j.h - 1, Math.floor((i + .5) * j.h / GRID)); for (let y = 0; y < GRID; y++) { gl.readPixels(0, y0(y), j.w, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, row); for (let x = 0; x < GRID; x++) gridData[(y * GRID + x) * 4] = row[Math.floor((x + .5) * j.w / GRID) * 4]; } };
+const keep = (j, open) => { gl.useProgram(pKeep.p); bind(0, state[0].t); gl.uniform1i(pKeep.u.uS, 0); gl.uniform1f(pKeep.u.uOpen, open); gl.uniform2f(pKeep.u.uGrid, 0, 0); draw(j.slot.fbs[j.layer], j.w, j.h); };
+const colour = (j, count) => {
+  gl.useProgram(pCol.p); const u = pCol.u; bind(0, j.slot.res, gl.TEXTURE_2D_ARRAY); bind(1, palTex); gl.uniform1i(u.uR, 0); gl.uniform1i(u.uP, 1); gl.uniform1i(u.uCount, count); gl.uniform2i(u.uLim, j.w - 1, j.h - 1);
+  gl.uniform1f(u.uLo, lo); gl.uniform1f(u.uHi, hi); gl.uniform1f(u.uBands, 2 ** look.bands * .5); gl.uniform1f(u.uShift, look.shift); gl.uniform1f(u.uRelief, look.relief);
+  gl.uniform3f(u.uInk, ...rgb(PALETTES[look.pal][1]).map(c => c / 255)); draw(j.slot.img.f, j.w, j.h);
+};
+const work = dt => {
+  const j = job, px = j.w * j.h, e = Math.floor(j.v.r), [ox, oy] = offset(j.v, j.ref), jit = JIT[j.layer];
+  if (dt < 200) rate = Math.min(4e10, Math.max(2e6, rate * (dt > 34 ? .7 : dt < 21 ? 1.3 : 1)));
+  // Most pixels finish early, so the same time buys more steps as the job goes on.
+  const steps = Math.max(8, Math.min(4000, Math.round(rate / px)));
+  let todo = Math.min(steps, j.iters - j.n);
+  gl.useProgram(pStep.p); const u = pStep.u; gl.uniform1i(u.uS, 0); gl.uniform1i(u.uO, 1); bind(1, j.ref.t);
+  gl.uniform2f(u.uSize, j.w, j.h); gl.uniform2f(u.uJit, ...jit); gl.uniform2f(u.uOff, ox, oy); gl.uniform1f(u.uM, 2 ** (j.v.r - e)); gl.uniform1i(u.uE, e); gl.uniform1i(u.uEnd, j.ref.end);
+  while (todo > 0) { const s = Math.min(todo, 500); gl.uniform1i(u.uN, j.n); gl.uniform1i(u.uSteps, s); bind(0, state[0].t); draw(state[1].f, j.w, j.h); state.reverse(); j.n += s; todo -= s; }
+  let end = j.n >= j.iters, now = performance.now(), s = null;
+  if (!end && j.n >= j.stop) end = true;
+  if (!end && j.stop === Infinity && now - j.probe > 120) { j.probe = now; s = sample(j); if (!s.open) j.stop = j.n * 1.25 + 100; }
+  if (s && s.mu.length > 200 && first) levels(s, true);
+  if (!end) { if (!j.layer && !j.coarse) { keep(j, -2); colour(j, 1); j.live = true; } dirty = true; return; }
+  if (!j.layer) {
+    s = sample(j); let late = 0; for (let i = s.mu.length - 1; i >= 0 && s.mu[i] > j.iters * .5; i--) late++;
+    if (!j.coarse && late > 3 && s.open && j.iters < LIMIT) {
+      boost *= 2; j.iters = Math.min(LIMIT, j.iters * 2); if (j.ref.cap < j.iters) j.ref = makeRef(j.ref.x, j.ref.y, j.ref.r, Math.ceil(j.iters * 1.4));
+      dirty = true; return;
+    }
+    if (boost > 1 && s.mu.length && s.mu[s.mu.length - 1] < j.iters * .12) boost /= 2;
+  }
+  keep(j, -1);
+  if (!j.layer) { levels(s, first); shown = j; j.live = false; }
+  j.layer++; j.n = 0; j.stop = Infinity; dirty = true; colour(j, j.layer);
+  if (j.coarse || j.layer === LAYERS) job = null;
+};
+const levels = (s, snap) => {
+  if (s.mu.length < 30) return;
+  loT = s.mu[Math.floor(s.mu.length * .01)]; hiT = Math.max(loT + 4, s.mu[Math.floor(s.mu.length * .93)]);
+  if (snap) { lo = loT; hi = hiT; first = false; }
+};
+
+/* ---------- Dive: find a tiny copy of the set near the middle of the view ----------
+   Around any detailed point, the first n whose critical orbit can reach 0 inside a small disc is the
+   period of a copy there. Newton's method then gives its centre, and the orbit's derivative its size. */
+const findCopy = () => {
+  if (!shown) return null;
+  sampleSlot(shown); const m = Math.min(shown.w, shown.h), spots = [], until = performance.now() + 700, r0 = view.r;
+  for (let i = 0; i < GRID * GRID; i++) { const v = gridF[i * 4], q = [((i % GRID + .5) / GRID - .5) * 2 * shown.w / m, ((Math.floor(i / GRID) + .5) / GRID - .5) * 2 * shown.h / m], d = Math.hypot(...q); if (v >= 0 && d < .85) spots.push([v, q, d]); }
+  if (!spots.length) return null;
+  spots.sort((a, b) => b[0] - a[0]); const near = spots.slice(0, Math.max(12, spots.length >> 2)).map(s => [Math.random() + s[2], s[1]]).sort((a, b) => a[0] - b[0]);
+  const P = Math.min(F, Math.ceil(Math.max(0, -r0) * 2.6 + 160)), B = BigInt(P), one = 1n << B, cutTo = b => b >> BigInt(F - P);
+  const mul = (a, b) => [(a[0] * b[0] - a[1] * b[1]) >> B, (a[0] * b[1] + a[1] * b[0]) >> B];
+  const lg = a => { const t = a[0] * a[0] + a[1] * a[1]; return t ? (t.toString(2).length - 2 * P) / 2 : -1e5; };
+  const div = (a, b) => { const t = b[0] * b[0] + b[1] * b[1]; if (!t) return null; const u = [a[0] * b[0] + a[1] * b[1], a[1] * b[0] - a[0] * b[1]]; return [(u[0] << B) / t, (u[1] << B) / t]; };
+  const step = (z, d, c) => { d = mul(d, z); return [[(z[0] * z[0] - z[1] * z[1] >> B) + c[0], (z[0] * z[1] >> (B - 1n)) + c[1]], [2n * d[0] + one, 2n * d[1]]]; };
+  const e = Math.floor(r0), k = 2 ** (r0 - e), home = [cutTo(view.x), cutTo(view.y)];
+  let best = null;
+  for (const [, q] of near) {
+    if (performance.now() > until) break;
+    let c = [cutTo(view.x + big(q[0] * k, e)), cutTo(view.y + big(q[1] * k, e))], z = [0n, 0n], d = [0n, 0n], n = 0;
+    for (let i = 1; i < 20000; i++) { [z, d] = step(z, d, c); const l = lg(z); if (l > 3) break; if (l < lg(d) + r0 - 5) { n = i; break; } if (!(i & 255) && performance.now() > until) break; }
+    if (!n) continue;
+    let ok = false;
+    for (let t = 0; t < 40 && performance.now() < until; t++) { z = [0n, 0n]; d = [0n, 0n]; for (let i = 0; i < n; i++) { [z, d] = step(z, d, c); } if (lg(z) > 60) break; const s = div(z, d); if (!s) break; c = [c[0] - s[0], c[1] - s[1]]; if (lg(s) < 12 - P) { ok = true; break; } }
+    if (!ok || lg([c[0] - home[0], c[1] - home[1]]) > r0 + .5) continue;
+    z = [0n, 0n]; let l = [one, 0n], sum = [one, 0n];
+    for (let i = 1; i < n; i++) { z = step(z, l, c)[0]; l = mul(l, z); l = [2n * l[0], 2n * l[1]]; const w = div([one, 0n], l); if (w) { sum = [sum[0] + w[0], sum[1] + w[1]]; } else break; }
+    const size = -(lg(sum) + 2 * lg(l)); if (!(size < r0 - 4) || size < 40 - P || size < DEEPEST + 4) continue;
+    const found = { x: c[0] << BigInt(F - P), y: c[1] << BigInt(F - P), r: size + 1.4 };
+    if (size < r0 - 9) return found; best = best || found;
+  }
+  return best;
+};
+const present = () => {
+  gl.useProgram(pShow.p); const u = pShow.u, live = job && job.live ? job : null;
+  [[shown, 'A', 0], [live, 'B', 1]].forEach(([j, k, n]) => {
+    gl.uniform1i(u['u' + k], n); bind(n, (j ? j.slot : slots[n]).img.t);
+    if (!j) { gl.uniform4f(u['uD' + k], 0, 0, W, H); gl.uniform3f(u['uT' + k], 0, 0, 1); return; }
+    const gap = view.r - j.v.r, cap = gap < 40, e = Math.floor(j.v.r), m = 2 ** (j.v.r - e);
+    gl.uniform4f(u['uD' + k], cap ? j.w : 0, j.h, W, H);
+    gl.uniform3f(u['uT' + k], num(view.x - j.v.x, e) / m, num(view.y - j.v.y, e) / m, 2 ** Math.min(gap, 40));
+  });
+  gl.uniform2f(u.uSize, W, H); gl.uniform3f(u.uBack, ...rgb(PALETTES[look.pal][1]).map(c => c / 255)); draw(null, W, H);
+};
+
+/* ---------- Moving about ---------- */
+const clampR = r => Math.max(DEEPEST, Math.min(HOME.r + 1.2, r));
+const unit = e => { const b = cv.getBoundingClientRect(), m = Math.min(b.width, b.height) / 2; return [(e.clientX - b.left - b.width / 2) / m, -(e.clientY - b.top - b.height / 2) / m]; };
+const move = (dx, dy) => { const e = Math.floor(view.r), m = 2 ** (view.r - e); view.x += big(dx * m, e); view.y += big(dy * m, e); const lim = 3n * ONE; for (const k of ['x', 'y']) view[k] = view[k] > lim ? lim : view[k] < -lim ? -lim : view[k]; touch(); };
+const zoomAt = (q, step) => { const r = clampR(view.r + step), k = 1 - 2 ** (r - view.r); move(q[0] * k, q[1] * k); view.r = r; touch(); };
+const halt = () => { flight = null; moving = 0; sync(); };
+const flyTo = (to, pace) => {
+  halt(); to = { x: to.x, y: to.y, r: clampR(to.r) };
+  const dx = to.x - view.x, dy = to.y - view.y, gap = Math.max(dx ? bits(dx) : -2000, dy ? bits(dy) : -2000);
+  if (!smooth) { Object.assign(view, to); first = true; touch(); return; }
+  const top = Math.max(view.r, to.r, Math.min(HOME.r + .4, gap + .5)), up = top - view.r, down = top - to.r, speed = pace ? Math.max(pace, (up + down) / 40) : Math.max(7, (up + down) / 13);
+  flight = { from: { ...view }, to, top, t: 0, dive: !!pace, a: up / speed, b: gap < to.r - 8 ? 0 : .9, c: down / speed };
+};
+const fly = dt => {
+  const f = flight; f.t += dt; const ease = x => x * x * (3 - 2 * x);
+  if (f.t < f.a) view.r = f.from.r + (f.top - f.from.r) * ease(f.t / f.a);
+  else if (f.t < f.a + f.b) { const k = BigInt(Math.round(ease((f.t - f.a) / f.b) * 2 ** 40)); view.r = f.top; view.x = f.from.x + ((f.to.x - f.from.x) * k >> 40n); view.y = f.from.y + ((f.to.y - f.from.y) * k >> 40n); }
+  else { if (!f.ref) { f.ref = true; makeRef(f.to.x, f.to.y, f.to.r - 4, Math.ceil(maxIter(f.to.r) * 1.05)); } const k = f.c ? Math.min(1, (f.t - f.a - f.b) / f.c) : 1; view.x = f.to.x; view.y = f.to.y; view.r = f.top + (f.to.r - f.top) * ease(k); if (k >= 1) { flight = null; sync(); } }
+  touch();
+};
+
+/* ---------- Main loop ---------- */
+let last = 0, lastMag = '';
+const frame = now => {
+  requestAnimationFrame(frame); const dt = now - last; last = now; const sec = Math.min(.25, dt / 1000);
+  if (!W || document.hidden) return;
+  if (flight) fly(sec);
+  if (moving) {
+    // Slow down rather than outrun the picture.
+    const lag = shown ? Math.abs(shown.v.r - view.r) : 0, r = clampR(view.r - moving * 1.5 * Math.max(.15, Math.min(1, 1.9 - lag)) * sec);
+    if (r === view.r) { moving = 0; sync(); } else { view.r = r; touch(); }
+  }
+  if (Math.abs(lo - loT) + Math.abs(hi - hiT) > .01 * (hiT - loT)) { const k = 1 - Math.exp(-sec * 7); lo += (loT - lo) * k; hi += (hiT - hi) * k; recolour = true; }
+  if (look.cycle) { look.shift = (look.shift + sec * .04) % 1; $('shift').value = look.shift; recolour = true; }
+  const busy = now - changed < 160;
+  if (job && job.version !== version && (!job.coarse || now - job.born > 900 || Math.abs(job.v.r - view.r) > 3)) job = null;
+  if (!job && !(shown && shown.version === version && (!shown.coarse || busy))) start(busy || (!shown));
+  if (job) work(dt);
+  if (recolour) { if (shown) colour(shown, Math.max(1, shown.layer)); recolour = false; dirty = true; }
+  if (dirty || busy) { present(); dirty = false; }
+  readout();
+};
+let recolour = false;
+
+const UP = n => n.toString().replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+const SIZES = [[1e3, 'a small hill'], [4e5, 'Great Britain'], [1.2e7, 'the Earth'], [1.4e8, 'Jupiter'], [1.39e9, 'the Sun'], [3e11, 'Earth’s orbit'], [9e12, 'Neptune’s orbit'], [9.5e15, 'a light-year'], [9.5e20, 'the Milky Way'], [8.8e26, 'the observable universe']];
+const readout = () => {
+  const l10 = (HOME.r - view.r) * Math.LOG10E * Math.LN2, key = l10.toFixed(2); if (key === lastMag) return; lastMag = key;
+  const m = $('mag'); m.textContent = '';
+  if (l10 < 6) { const v = 10 ** l10; m.textContent = (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('en')) + '×'; }
+  else { let e = Math.floor(l10), v = 10 ** (l10 - e); if (v >= 9.95) { v = 1; e++; } const s = document.createElement('sup'); s.textContent = e; m.append(v.toFixed(1) + ' × 10', s); }
+  const width = 10 ** Math.min(300, l10) * .5, past = SIZES.filter(s => s[0] <= width).pop(), un = l10 - Math.log10(8.8e26 / .5);
+  $('like').textContent = un > 1 ? `At this scale the whole set would be 10${UP(Math.floor(un))} times wider than the observable universe.` : past ? `At this scale the whole set would be wider than ${past[1]}.` : 'Scroll or pinch to go in. Drag to look around.';
+  if (document.activeElement !== $('depthr') || !held) $('depthr').value = Math.sqrt(Math.max(0, HOME.r - view.r) / (HOME.r - DEEPEST));
+};
+
+/* ---------- Controls ---------- */
+let noteTimer; const note = t => { $('note').textContent = t; $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => $('note').hidden = true, 4200); };
+const sync = () => { $('dive').setAttribute('aria-pressed', !!(flight && flight.dive)); $('rise').setAttribute('aria-pressed', moving < 0); };
+const dive = () => {
+  if (flight && flight.dive) { halt(); return; } halt();
+  const to = findCopy(); if (!to) { note('No tiny copy found here. Move so the colourful edge of the set is near the middle, then dive again.'); return; }
+  flyTo(to, 2.6); sync();
+};
+const rise = () => { const was = moving; halt(); if (!was) { moving = -1; sync(); } };
+const home = () => flyTo(HOME);
+const pts = new Map(); let pinch = null;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, unit(e)); pinch = null; halt(); });
+cv.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return; const old = pts.get(e.pointerId), q = unit(e); pts.set(e.pointerId, q);
+  if (pts.size === 1) { move(old[0] - q[0], old[1] - q[1]); return; }
+  const [a, b] = [...pts.values()], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d = Math.max(.02, Math.hypot(a[0] - b[0], a[1] - b[1]));
+  if (pinch) { move(pinch.mid[0] - mid[0], pinch.mid[1] - mid[1]); zoomAt(mid, Math.log2(pinch.d / d)); } pinch = { mid, d };
+});
+for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, e => { pts.delete(e.pointerId); pinch = null; });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (flight || moving) halt(); const d = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1); zoomAt(unit(e), Math.max(-1.2, Math.min(1.2, d * (e.ctrlKey ? .012 : .0035)))); }, { passive: false });
+cv.addEventListener('dblclick', e => { const q = unit(e), m = 2 ** (view.r - Math.floor(view.r)); flyTo({ x: view.x + big(q[0] * m, Math.floor(view.r)), y: view.y + big(q[1] * m, Math.floor(view.r)), r: view.r - 3 }); });
+addEventListener('keydown', e => {
+  if (/^(INPUT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key;
+  const pan = { ArrowLeft: [-.18, 0], ArrowRight: [.18, 0], ArrowUp: [0, .18], ArrowDown: [0, -.18] }[k];
+  if (pan) { halt(); move(...pan); } else if (k === '+' || k === '=') { halt(); zoomAt([0, 0], -.4); } else if (k === '-') { halt(); zoomAt([0, 0], .4); } else if (k === 'd' || k === 'D') dive(); else if (k === 'u' || k === 'U') rise(); else if (k === 'h' || k === 'H') home(); else if (k === 'Escape') halt(); else return;
+  e.preventDefault();
+});
+$('dive').onclick = dive; $('rise').onclick = rise; $('home').onclick = home;
+let held = false; $('depthr').addEventListener('pointerdown', () => held = true); addEventListener('pointerup', () => held = false);
+$('depthr').oninput = e => { halt(); view.r = HOME.r - e.target.value ** 2 * (HOME.r - DEEPEST); touch(); };
+const setPanel = open => { $('panel').hidden = !open; $('menu').setAttribute('aria-expanded', open); };
+$('menu').onclick = () => setPanel($('panel').hidden);
+const drawPals = () => { $('pals').innerHTML = PALETTES.map(([n, , s], i) => `<button aria-label="${n}" title="${n}" aria-pressed="${i === look.pal}" style="background:linear-gradient(100deg,${s.split(' ').join(',')})"></button>`).join(''); [...$('pals').children].forEach((b, i) => b.onclick = () => { look.pal = i; showLook(); $('pals').children[i].focus(); }); };
+const showLook = () => { for (const k of ['bands', 'shift', 'relief', 'detail']) $(k).value = look[k]; $('cycle').checked = look.cycle; drawPals(); setPalette(); recolour = true; };
+for (const k of ['bands', 'shift', 'relief']) $(k).oninput = e => { look[k] = +e.target.value; recolour = true; };
+$('detail').oninput = e => { look.detail = +e.target.value; touch(); };
+$('cycle').onchange = e => look.cycle = e.target.checked;
+
+const L = LANDMARKS, at = (k, mag, dx) => ({ x: parse(L[k][0]), y: parse(L[k][1]), r: dx === undefined ? HOME.r - mag * Math.LOG2E * Math.LN10 : L[k][2] + dx });
+const PLACES = [
+  ['Seahorse Valley', { x: parse('-0.7453'), y: parse('0.1127'), r: -7.6 }, 0],
+  ['Elephant Valley', { x: parse('0.2820'), y: parse('0.0100'), r: -6.6 }, 3],
+  ['Seahorse spiral', at('seahorse', 5), 1],
+  ['Three-armed star', at('star', 9), 7],
+  ['Hidden copy', at('seahorse-mini40', 0, 1.2), 2],
+  ['Copy in the star', at('star-mini40', 0, 1.6), 5],
+  ['Deeper copy', at('whirl-mini90', 0, 1.4), 4],
+  ['Elephant copy, far down', at('elephant-mini90', 0, 1.4), 0],
+  ['Spiral at 10¹⁰⁰', at('elephant', 100), 1],
+  ['The bottom, 10³⁰⁰', at('star', 300), 7],
+];
+$('places').innerHTML = PLACES.map(([n, p]) => `<button>${n}<small>${UP10((HOME.r - p.r) * Math.log10(2))}</small></button>`).join('');
+function UP10(l) { return l < 4 ? Math.round(10 ** l).toLocaleString('en') + '×' : '10' + UP(Math.round(l)) + '×'; }
+[...$('places').children].forEach((b, i) => b.onclick = () => { look.pal = PLACES[i][2]; showLook(); flyTo(PLACES[i][1]); if (phone) setPanel(false); });
+
+/* ---------- Saving and sharing ---------- */
+const pack = v => { const d = Math.max(6, Math.ceil((HOME.r - v.r) * Math.log10(2)) + 5); return `${text(v.x, Math.min(d, 316))} ${text(v.y, Math.min(d, 316))} ${v.r.toFixed(3)}`; };
+const unpack = s => { const p = s.trim().split(/[\s,]+/); if (p.length !== 3) return null; const x = parse(p[0]), y = parse(p[1]), r = Number(p[2]); return x === null || y === null || p[2] === '' || !isFinite(r) ? null : { x, y, r }; };
+let views = []; try { views = JSON.parse(localStorage.getItem('mandelbrot-views')) || []; } catch { views = []; }
+const store = () => { try { localStorage.setItem('mandelbrot-views', JSON.stringify(views)); return true; } catch { return false; } };
+const showSaved = () => {
+  $('saved').textContent = ''; if (!views.length) { $('saved').innerHTML = '<p style="grid-column:1/-1;color:var(--mist)">Save a view to come back to it on this device.</p>'; return; }
+  views.forEach((v, i) => {
+    const p = unpack(String(v.at)); if (!p) return; const d = document.createElement('div'), b = document.createElement('button'), im = new Image(), x = document.createElement('button');
+    im.src = /^data:image\/jpeg/.test(v.img) ? v.img : ''; im.alt = ''; const label = UP10((HOME.r - p.r) * Math.log10(2)); b.append(im, label); b.setAttribute('aria-label', 'Open view at ' + label);
+    b.onclick = () => { Object.assign(look, v.look); if (!PALETTES[look.pal]) look.pal = 0; showLook(); flyTo(p); if (phone) setPanel(false); };
+    x.className = 'x'; x.innerHTML = '<i>×</i>'; x.setAttribute('aria-label', 'Delete this view'); x.onclick = () => { views.splice(i, 1); store(); showSaved(); }; d.append(b, x); $('saved').append(d);
+  });
+};
+$('save').onclick = () => {
+  present(); const c = document.createElement('canvas'); c.width = 300; c.height = 200; const s = Math.max(300 / W, 200 / H), w = W * s, h = H * s; c.getContext('2d').drawImage(cv, (300 - w) / 2, (200 - h) / 2, w, h);
+  views.unshift({ at: pack(view), look: { ...look }, img: c.toDataURL('image/jpeg', .8) }); views.splice(24); note(store() ? 'View saved on this device.' : 'This browser blocks storage, so the view lasts until you close the page.'); showSaved();
+};
+$('copy').onclick = async () => { const s = pack(view); try { await navigator.clipboard.writeText(s); note('Location copied.'); } catch { $('goto').value = s; $('goto').select(); note('Copy the selected text in the location box.'); } };
+$('goform').onsubmit = e => { e.preventDefault(); const p = unpack($('goto').value); if (!p) { note('That is not a location. Paste the three numbers from Copy location.'); return; } flyTo(p); if (phone) setPanel(false); };
+
+const boot = async saved => {
+  const raw = Uint8Array.from(atob(ENGINE), c => c.charCodeAt(0));
+  blood = (await WebAssembly.instantiate(raw, {})).instance.exports; blood.__wasm_call_ctors();
+  const p = saved && saved.at && unpack(saved.at); if (p) { Object.assign(view, p); Object.assign(look, saved.look); }
+  setPanel(!phone); showLook(); showSaved(); resize(); new ResizeObserver(resize).observe(cv); requestAnimationFrame(frame);
+};
+const begin = d => boot(d).catch(e => { $('fail').textContent = 'The explorer could not start: ' + e.message; $('fail').hidden = false; });
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ at: pack(view), look }));
+if (hot && hot.ready) hot.ready(begin); else begin(hot && hot.data);

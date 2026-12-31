@@ -1,0 +1,24 @@
+# blood-lang-fractal-gallery
+
+The first exhibit is a deep-zoom Mandelbrot set for the browser, down to about 10^301
+magnification. `dist/index.html` is the whole app in one file; open it in any browser with WebGL 2.
+
+- `engine/`: Blood code that computes one high-precision orbit per view, compiled to `engine.wasm`.
+  It also supports four other fractal families that the page does not use yet.
+- `src/`: the page, the WebGL shaders and the app script.
+- `tools/`: `check-engine.mjs` compares the engine with BigInt; `find-landmarks.mjs` computes the
+  coordinates in `landmarks.json`.
+
+Rebuild the page with Node:
+
+```bash
+node build.mjs      # writes dist/index.html
+```
+
+`engine.wasm` is included, so you only need [Blood](https://github.com/anomalyco/blood) (built with
+0.0.28) and Clang to change the engine. `build-engine.sh` expects a sandboxed Blood launcher at
+`~/.local/share/blood-sandbox`. With Blood installed normally, run this in `engine/`:
+
+```bash
+blood test && blood build fractal.root --target wasm32-unknown-unknown --emit cdylib -o ../engine.wasm
+```

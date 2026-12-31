@@ -1,0 +1,64 @@
+namespace fractal.root
+
+/// 2-limb numbers from an integer part and a fraction in 1/2^32.
+const ZERO: [u32; 2] = [0, 0]
+const ONE: [u32; 2] = [0, 1]
+const MINUS_ONE: [u32; 2] = [0, 0xffff_ffff]
+const HALF: [u32; 2] = [0x8000_0000, 0]
+
+fn at(out: [f32], i: u64) -> (f32, f32) {
+    let e = out[i * 4 + 2]
+    let s: f32 = 1.0
+    while e > 0.0 {
+        s = s * 2.0
+        e -= 1.0
+    }
+    while e < 0.0 && e > -200.0 {
+        s = s * 0.5
+        e += 1.0
+    }
+    (out[i * 4] * s, out[i * 4 + 1] * s)
+}
+
+test "c = -1 has period two" {
+    let out: Vec<f32> = Vec.filled(20, 9.0)
+    assert iterate(0, ZERO, ZERO, MINUS_ONE, ZERO, mut out) == 5
+    assert at(out, 0) == (0.0, 0.0)
+    assert at(out, 1) == (-1.0, 0.0)
+    assert at(out, 2) == (0.0, 0.0)
+    assert at(out, 3) == (-1.0, 0.0)
+}
+
+test "c = i runs i, -1+i, -i" {
+    let out: Vec<f32> = Vec.filled(20, 0.0)
+    assert iterate(0, ZERO, ZERO, ZERO, ONE, mut out) == 5
+    assert at(out, 1) == (0.0, 1.0)
+    assert at(out, 2) == (-1.0, 1.0)
+    assert at(out, 3) == (0.0, -1.0)
+    assert at(out, 4) == (-1.0, 1.0)
+}
+
+test "c = 1 escapes and stops" {
+    let out: Vec<f32> = Vec.filled(400, 0.0)
+    assert iterate(0, ZERO, ZERO, ONE, ZERO, mut out) == 5
+    assert at(out, 4) == (26.0, 0.0)
+}
+
+test "one step of each family from 1/2 - i" {
+    let out: Vec<f32> = Vec.filled(8, 0.0)
+    let _ = iterate(0, HALF, MINUS_ONE, ZERO, ZERO, mut out)
+    assert at(out, 1) == (-0.75, -1.0)
+    let _ = iterate(1, HALF, MINUS_ONE, ZERO, ZERO, mut out)
+    assert at(out, 1) == (-0.75, 1.0)
+    let _ = iterate(2, HALF, MINUS_ONE, ZERO, ZERO, mut out)
+    assert at(out, 1) == (-0.75, 1.0)
+    let _ = iterate(3, HALF, MINUS_ONE, ZERO, ZERO, mut out)
+    assert at(out, 1) == (-1.375, 0.25)
+    let _ = iterate(4, HALF, MINUS_ONE, ZERO, ZERO, mut out)
+    assert at(out, 1) == (0.75, -1.0)
+}
+
+test "mismatched lengths give no orbit" {
+    let out: Vec<f32> = Vec.filled(8, 0.0)
+    assert iterate(0, [0, 0, 0], ZERO, ZERO, ZERO, mut out) == 0
+}

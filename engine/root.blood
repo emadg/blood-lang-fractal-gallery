@@ -1,0 +1,181 @@
+/// Reference orbits in fixed point.
+///
+/// A number is `n` little-endian `u32` limbs in two's complement. The top limb is the integer
+/// part, the rest is the fraction, so one unit is `2^-(32 * (n - 1))`.
+namespace fractal.root
+
+const LOW: u64 = 0xffff_ffff
+
+/// a += b
+@overflow(wrap)
+fn add(mut a: [u32], b: [u32]) {
+    let carry: u64 = 0
+    for i in 0..a.len() {
+        let t = a[i].to_u64() + b[i].to_u64() + carry
+        a[i] = (t & LOW).to_u32()
+        carry = t >> 32
+    }
+}
+
+/// a = -a
+@overflow(wrap)
+fn negate(mut a: [u32]) {
+    let carry: u64 = 1
+    for i in 0..a.len() {
+        let t = (a[i].to_u64() ^ LOW) + carry
+        a[i] = (t & LOW).to_u32()
+        carry = t >> 32
+    }
+}
+
+/// a -= b
+@overflow(wrap)
+fn sub(mut a: [u32], b: [u32]) {
+    let carry: u64 = 1
+    for i in 0..a.len() {
+        let t = a[i].to_u64() + (b[i].to_u64() ^ LOW) + carry
+        a[i] = (t & LOW).to_u32()
+        carry = t >> 32
+    }
+}
+
+fn is_negative(a: [u32]) -> bool { a[a.len() - 1] >= 0x8000_0000 }
+
+fn copy(mut to: [u32], from: [u32]) {
+    for i in 0..to.len() { to[i] = from[i] }
+}
+
+/// Makes `a` its own magnitude and says whether it was negative.
+fn magnitude(mut a: [u32]) -> bool {
+    let neg = is_negative(a)
+    if neg { negate(mut a) }
+    neg
+}
+
+/// out = a * b for magnitudes, dropping the fraction bits below the last limb. `wide` is scratch
+/// of twice the length.
+@overflow(wrap)
+fn mul(a: [u32], b: [u32], mut out: [u32], mut wide: [u32]) {
+    let n = a.len()
+    for i in 0..n * 2 { wide[i] = 0 }
+    for i in 0..n {
+        let carry: u64 = 0
+        let ai = a[i].to_u64()
+        if ai != 0 {
+            for j in 0..n {
+                let t = ai * b[j].to_u64() + wide[i + j].to_u64() + carry
+                wide[i + j] = (t & LOW).to_u32()
+                carry = t >> 32
+            }
+            wide[i + n] = carry.to_u32()
+        }
+    }
+    for i in 0..n { out[i] = wide[i + n - 1] }
+}
+
+/// The three limbs of a magnitude ending at limb `h`, scaled so limb `h` is the integer part.
+fn top(a: [u32], h: u64) -> f64 {
+    let v = a[h].to_f64()
+    if h >= 1 { v += a[h - 1].to_f64() / 4294967296.0 }
+    if h >= 2 { v += a[h - 2].to_f64() / 18446744073709551616.0 }
+    v
+}
+
+/// Writes the pair as `(x, y) * 2^e`, the larger part in [1, 2), and returns |z|^2.
+fn emit(x: [u32], xn: bool, y: [u32], yn: bool, mut out: [f32], at: u64) -> f64 {
+    let h = x.len()
+    while h > 0 && x[h - 1] == 0 && y[h - 1] == 0 { h -= 1 }
+    if h == 0 {
+        out[at] = 0.0
+        out[at + 1] = 0.0
+        out[at + 2] = -100000.0
+        out[at + 3] = 0.0
+        return 0.0
+    }
+    let fx = top(x, h - 1)
+    let fy = top(y, h - 1)
+    let e = (h.to_f64() - x.len().to_f64()) * 32.0
+    let big = if fx > fy { fx } else { fy }
+    while big >= 2.0 {
+        big = big * 0.5
+        fx = fx * 0.5
+        fy = fy * 0.5
+        e += 1.0
+    }
+    out[at] = (if xn { -fx } else { fx }).to_f32()
+    out[at + 1] = (if yn { -fy } else { fy }).to_f32()
+    out[at + 2] = e.to_f32()
+    out[at + 3] = 0.0
+    // Only the escape test needs the true size, so anything below 1 may read as 0.
+    if e < 0.0 { return 0.0 }
+    let s: f64 = 1.0
+    while e > 0.0 {
+        s = s * 2.0
+        e -= 1.0
+    }
+    (fx * fx + fy * fy) * s * s
+}
+
+/// Iterates one fractal from `(sx, sy)` with constant `(cx, cy)` and writes each point as four
+/// floats `x, y, exponent, 0`. Stops when `out` is full or just after the orbit leaves radius 8.
+/// Returns the number of points.
+///
+/// Families: 0 z^2, 1 burning ship, 2 conjugate (tricorn), 3 z^3, 4 celtic.
+pub fn iterate(family: u32, sx: [u32], sy: [u32], cx: [u32], cy: [u32], mut out: [f32]) -> u32 {
+    let n = sx.len()
+    if n < 2 || sy.len() != n || cx.len() != n || cy.len() != n { return 0 }
+    let x: Vec<u32> = Vec.filled(n, 0)
+    let y: Vec<u32> = Vec.filled(n, 0)
+    let xx: Vec<u32> = Vec.filled(n, 0)
+    let yy: Vec<u32> = Vec.filled(n, 0)
+    let s: Vec<u32> = Vec.filled(n, 0)
+    let t: Vec<u32> = Vec.filled(n, 0)
+    let wide: Vec<u32> = Vec.filled(n * 2, 0)
+    copy(mut x, sx)
+    copy(mut y, sy)
+    let max = out.len() / 4
+    let count: u64 = 0
+    while count < max {
+        let xn = magnitude(mut x)
+        let yn = magnitude(mut y)
+        let size = emit(x, xn, y, yn, mut out, count * 4)
+        count += 1
+        if size > 64.0 { break }
+        mul(x, x, mut xx, mut wide)
+        mul(y, y, mut yy, mut wide)
+        if family == 3 {
+            // x (x^2 - 3 y^2)  and  y (3 x^2 - y^2)
+            copy(mut s, xx)
+            for _ in 0..3u64 { sub(mut s, yy) }
+            copy(mut t, xx)
+            add(mut t, xx)
+            add(mut t, xx)
+            sub(mut t, yy)
+            let sn = magnitude(mut s)
+            let tn = magnitude(mut t)
+            mul(x, s, mut xx, mut wide)
+            mul(y, t, mut yy, mut wide)
+            copy(mut x, xx)
+            copy(mut y, yy)
+            if xn != sn { negate(mut x) }
+            if yn != tn { negate(mut y) }
+        } else {
+            mul(x, y, mut t, mut wide)
+            copy(mut y, t)
+            add(mut y, t)
+            let flip = if family == 1 { false } else if family == 2 { xn == yn } else { xn != yn }
+            if flip { negate(mut y) }
+            copy(mut x, xx)
+            sub(mut x, yy)
+            if family == 4 { let _ = magnitude(mut x) }
+        }
+        add(mut x, cx)
+        add(mut y, cy)
+    }
+    count.to_u32()
+}
+
+@export("orbit")
+pub fn orbit(family: u32, sx: [u32], sy: [u32], cx: [u32], cy: [u32], mut out: [f32]) -> u32 {
+    iterate(family, sx, sy, cx, cy, mut out)
+}

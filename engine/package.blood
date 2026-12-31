@@ -1,0 +1,11 @@
+/// High-precision reference orbits for the deep-zoom fractal renderer. Freestanding wasm32: no
+/// host imports and no capabilities.
+Package {
+    name: "fractal"
+    version: "0.1.0"
+    src: "."
+    entry: "fractal.root"
+    deps: []
+    caps: []
+    ffi: Ffi { symbols: ["orbit"] }
+}
