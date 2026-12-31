@@ -362,6 +362,7 @@ $('depthr').oninput = e => { halt(); view.r = HOME.r - e.target.value ** 2 * (HO
 const sideways = matchMedia('(min-width:561px) and (max-height:500px) and (orientation:landscape)');
 const setFold = on => { $('depth').classList.toggle('folded', on); $('fold').setAttribute('aria-expanded', !on); $('fold').setAttribute('aria-label', on ? 'Open the side panel' : 'Fold the side panel into a bar'); };
 $('fold').onclick = () => { const on = !$('depth').classList.contains('folded'); if (!on && sideways.matches) setPanel(false); setFold(on); };
+sideways.addEventListener('change', () => { if (sideways.matches && !$('panel').hidden) setFold(true); });
 const setPanel = open => { hideTip(); if (open && sideways.matches) setFold(true); $('panel').hidden = !open; $('menu').setAttribute('aria-expanded', open); };
 $('menu').onclick = () => setPanel($('panel').hidden);
 const drawPals = () => { $('pals').innerHTML = PALETTES.map(([n, , s], i) => `<button aria-label="${n}" title="${n}" aria-pressed="${i === look.pal}" ${i === SNOW ? 'class="snow" ' : ''}style="background:linear-gradient(100deg,${i === SNOW ? '#9fd3ea,#fff 35%,#fff 65%,#9fd3ea' : s.split(' ').join(',')})">${i === SNOW ? 'Snowman' : ''}</button>`).join(''); [...$('pals').children].forEach((b, i) => b.onclick = () => { pick(i); showLook(); $('pals').children[i].focus(); }); };
