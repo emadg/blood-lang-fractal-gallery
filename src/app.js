@@ -174,7 +174,7 @@ const work = dt => {
   if (!j.layer) { levels(s, first); shown = j; j.live = false; }
   log(j.coarse ? 'coarse' : 'layer' + j.layer, performance.now() - j.born, j.iters + ' iters'); j.born = performance.now();
   j.layer++; j.n = 0; j.stop = Infinity; dirty = true; colour(j, j.layer);
-  if (j.layer === 1 && !j.coarse && look.pal === SNOW && !flight && !moving) dressNearby();
+  if (j.layer === 1 && !j.coarse && look.pal === SNOW && !flight && !moving) { dressNearby(); count(); }
   if (j.coarse || j.layer === LAYERS) job = null;
 };
 const levels = (s, snap) => {
@@ -183,88 +183,25 @@ const levels = (s, snap) => {
   if (snap) { lo = loT; hi = hiT; first = false; }
 };
 
-/* ---------- Dive: find a tiny copy of the set near the middle of the view ----------
-   Around any detailed point, the first n whose critical orbit can reach 0 inside a small disc is the
-   period of a copy there. Newton's method then gives its centre, and the orbit's derivative its size. */
-const field = P => {                        // complex arithmetic with P fraction bits
-  const B = BigInt(P), one = 1n << B, mul = (a, b) => [(a[0] * b[0] - a[1] * b[1]) >> B, (a[0] * b[1] + a[1] * b[0]) >> B];
-  const polar = a => { const n = Math.max(0, Math.max(a[0].toString(2).length, a[1].toString(2).length) - 50), x = Number(a[0] >> BigInt(n)), y = Number(a[1] >> BigInt(n)); return [Math.log2(Math.hypot(x, y)) + n - P, Math.atan2(y, x)]; };
-  const lg = a => { const t = a[0] * a[0] + a[1] * a[1]; return t ? (t.toString(2).length - 2 * P) / 2 : -1e5; };
-  const div = (a, b) => { const t = b[0] * b[0] + b[1] * b[1]; if (!t) return null; const u = [a[0] * b[0] + a[1] * b[1], a[1] * b[0] - a[0] * b[1]]; return [(u[0] << B) / t, (u[1] << B) / t]; };
-  const step = (z, d, c) => { d = mul(d, z); return [[(z[0] * z[0] - z[1] * z[1] >> B) + c[0], (z[0] * z[1] >> (B - 1n)) + c[1]], [2n * d[0] + one, 2n * d[1]]]; };
-  // Must be asked at every step: once a point escapes, its digits double each time, which would freeze the page.
-  const far = one << 40n, gone = z => z[0] > far || z[0] < -far || z[1] > far || z[1] < -far;
-  return { mul, polar, lg, div, step, one, gone };
-};
-// Size and tilt of the copy with centre c and period n: first an estimate from the orbit, then exactly,
-// as the distance from its body's centre to its head's centre (period 2n), which is 1 in the whole set.
-// How the copy is bent: find the true centres of its two hands (period 3n) and return the p and q for which
-// u + u(u+1)(p + qu) moves them to where the whole set has them. Body and head stay put. Deep copies are straight.
-const fitOf = (c, head, n, P, size, until) => {
-  if (size < -60 || n > 500) return undefined;
-  const { mul, lg, div, step } = field(P), arm = [c[0] - head[0], c[1] - head[1]], B = BigInt(P), fix = v => BigInt(Math.round(v * 2 ** 50)) << B >> 50n, cx = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], over = (a, b) => { const t = b[0] ** 2 + b[1] ** 2; return [(a[0] * b[0] + a[1] * b[1]) / t, (a[1] * b[0] - a[0] * b[1]) / t]; };
-  const found = [];
-  for (const y of [.7448617666, -.7448617666]) {
-    const want = [-.1225611669, y], by = mul(arm, want.map(fix)); let h = [c[0] + by[0], c[1] + by[1]], ok = false;
-    for (let t = 0; t < 14 && !ok; t++) { let z = [0n, 0n], d = [0n, 0n]; for (let i = 0; i < 3 * n; i++) { [z, d] = step(z, d, h); if (lg(z) > 6 || !(i & 63) && performance.now() > until) return undefined; } const v = div(z, d); if (!v) return undefined; h = [h[0] - v[0], h[1] - v[1]]; ok = lg(v) < size - 24; }
-    const u = ok && div([h[0] - c[0], h[1] - c[1]], arm); if (!u) return undefined;
-    const at = u.map(v => Number(v * (1n << 50n) >> B) / 2 ** 50); if (Math.hypot(at[0] - want[0], at[1] - want[1]) > .3) return undefined;
-    found.push([at, over([want[0] - at[0], want[1] - at[1]], cx(at, [at[0] + 1, at[1]]))]);
-  }
-  const [[u, g], [v, k]] = found, q = over([g[0] - k[0], g[1] - k[1]], [u[0] - v[0], u[1] - v[1]]), qu = cx(q, u);
-  return [g[0] - qu[0], g[1] - qu[1], ...q];
-};
-const measure = (...a) => { const t0 = performance.now(), r = sizeOf(...a); log('measure', performance.now() - t0, a[1]); return r; };
-const sizeOf = (c, n, P, until = Infinity, least = -1e4) => {   // gives s = -1e5 when the copy is smaller than 2^least
-  const none = { s: -1e5, a: 0 }, late = i => !(i & 63) && performance.now() > until;
-  const { mul, polar, lg, div, step, one, gone } = field(P); let z = [0n, 0n], l = [one, 0n], sum = [one, 0n];
-  for (let i = 1; i < n; i++) { z = step(z, l, c)[0]; if (gone(z)) return none; l = mul(l, z); l = [2n * l[0], 2n * l[1]]; const w = div([one, 0n], l); if (w) sum = [sum[0] + w[0], sum[1] + w[1]]; if (!(i & 15) && lg(l) > P || late(i)) return none; }
-  const est = div([one, 0n], mul(sum, mul(l, l))); if (!est) return none; const rough = polar(est); if (rough[0] < least) return none;
-  let h = [c[0] - est[0], c[1] - est[1]];
-  for (let t = 0; t < 12; t++) { let d = [0n, 0n]; z = [0n, 0n]; for (let i = 0; i < 2 * n; i++) { [z, d] = step(z, d, h); if (lg(z) > 6 || late(i)) return { s: rough[0], a: rough[1] }; } const v = div(z, d); if (!v) break; h = [h[0] - v[0], h[1] - v[1]]; if (lg(v) < rough[0] - 30) { const e = polar([c[0] - h[0], c[1] - h[1]]); if (Math.abs(e[0] - rough[0]) < 1) return { s: e[0], a: e[1], fit: fitOf(c, h, n, P, e[0], until) }; break; } }
-  return { s: rough[0], a: rough[1] };
-};
-// Dress the copy the view has stopped at, if it is a new one. Uses the sample just read back.
-const dressNearby = () => {
+// Points of the picture on screen, as plane offsets in units of the view: [iterations, offset, distance].
+const cells = () => { const j = shown, m = Math.min(j.w, j.h), out = []; for (let i = 0; i < GRID * GRID; i++) { const q = [((i % GRID + .5) / GRID - .5) * 2 * j.w / m, ((Math.floor(i / GRID) + .5) / GRID - .5) * 2 * j.h / m]; out.push([gridF[i * 4], toPlane(q), Math.hypot(...q)]); } return out; };
+const dressNearby = () => {                 // uses the sample just read back
   if (view.r > -1.5 || (copy && bodyAt(view)[4])) return;
-  const j = shown, m = Math.min(j.w, j.h); let at = null, near = 1.2;
-  for (let i = 0; i < GRID * GRID; i++) { if (gridF[i * 4] >= 0) continue; const q = [((i % GRID + .5) / GRID - .5) * 2 * j.w / m, ((Math.floor(i / GRID) + .5) / GRID - .5) * 2 * j.h / m], d = Math.hypot(...q); if (d < near) { near = d; at = q; } }
-  if (!at) return;
-  const P = Math.min(F, Math.ceil(-view.r * 2.2 + 140)), { lg, div, step, gone } = field(P), cut = b => b >> BigInt(F - P), e = Math.floor(view.r), k = 2 ** (view.r - e), q = toPlane(at), until = performance.now() + 60;
-  let c = [cut(view.x + big(q[0] * k, e)), cut(view.y + big(q[1] * k, e))], z = [0n, 0n], d = [0n, 0n], n = 0;
-  for (let i = 1; i < 20000; i++) { [z, d] = step(z, d, c); if (lg(z) < lg(d) + view.r - .5) { n = i; break; } if (!(i & 127) && performance.now() > until) return; }
-  if (!n) return;
-  for (let t = 0; ; t++) { if (t > 30 || performance.now() > until) return; z = [0n, 0n]; d = [0n, 0n]; for (let i = 0; i < n; i++) { [z, d] = step(z, d, c); if (gone(z) || !(i & 63) && performance.now() > until) return; } const s = div(z, d); if (!s) return; c = [c[0] - s[0], c[1] - s[1]]; if (lg(s) < 12 - P) break; }
-  const got = measure(c, n, P, until + 40); if (got.s > view.r + 3 || got.s < view.r - 6) return;
-  copy = { x: c[0] << BigInt(F - P), y: c[1] << BigInt(F - P), ...got }; recolour = true;
+  const inside = cells().filter(c => c[0] < 0 && c[2] < 1.2).sort((a, b) => a[2] - b[2]), every = Math.ceil(inside.length / 40);
+  const got = inside.length && settle(copyHere({ ...view }, inside.filter((c, i) => !(i % every)).map(c => c[1])), 90); if (got) { copy = got; recolour = true; }
 };
-const findCopy = () => {
-  if (!shown) return null;
-  sampleSlot(shown); const m = Math.min(shown.w, shown.h), spots = [], until = performance.now() + 700, r0 = view.r;
-  for (let i = 0; i < GRID * GRID; i++) { const v = gridF[i * 4], q = [((i % GRID + .5) / GRID - .5) * 2 * shown.w / m, ((Math.floor(i / GRID) + .5) / GRID - .5) * 2 * shown.h / m], d = Math.hypot(...q); if (v >= 0 && d < .85) spots.push([v, q, d]); }
-  if (!spots.length) return null;
-  spots.sort((a, b) => b[0] - a[0]); const near = spots.slice(0, Math.max(12, spots.length >> 2)).map(s => [Math.random() + s[2], s[1]]).sort((a, b) => a[0] - b[0]);
-  const P = Math.min(F, Math.ceil(Math.max(0, -r0) * 2.6 + 160)), one = 1n << BigInt(P), cutTo = b => b >> BigInt(F - P);
-  const { lg, div, step, gone } = field(P);
-  const e = Math.floor(r0), k = 2 ** (r0 - e), home = [cutTo(view.x), cutTo(view.y)];
-  // Skip copies over 2^24 (17 million) times smaller than the view. Deep places have none that big, so allow more there.
-  const least = r0 - Math.max(24, -1.2 * r0);
-  let best = null;
-  for (const [, spot] of near) {
-    const q = toPlane(spot);
-    if (performance.now() > until) break;
-    let c = [cutTo(view.x + big(q[0] * k, e)), cutTo(view.y + big(q[1] * k, e))], z = [0n, 0n], d = [0n, 0n], n = 0;
-    for (let i = 1; i < 20000; i++) { [z, d] = step(z, d, c); const l = lg(z); if (l > 3) break; if (l < lg(d) + r0 - 5) { n = i; break; } if (!(i & 255) && performance.now() > until) break; }
-    if (!n) continue;
-    let ok = false;
-    for (let t = 0; t < 40 && performance.now() < until; t++) { z = [0n, 0n]; d = [0n, 0n]; for (let i = 0; i < n; i++) { [z, d] = step(z, d, c); if (gone(z) || !(i & 63) && performance.now() > until) break; } if (gone(z) || performance.now() > until) break; const s = div(z, d); if (!s) break; c = [c[0] - s[0], c[1] - s[1]]; if (lg(s) < 12 - P) { ok = true; break; } }
-    if (!ok || lg([c[0] - home[0], c[1] - home[1]]) > r0 + .5) continue;
-    const got = measure(c, n, P, until + 100, least), size = got.s; if (!(size < r0 - 4) || size < 40 - P || size < DEEPEST + 4) continue;
-    const found = { x: c[0] << BigInt(F - P), y: c[1] << BigInt(F - P), r: size + 1.4, copy: got };
-    if (size < r0 - 9) return found; best = best || found;
-  }
-  return best;
+// Snowmen found: each tiny one counts once, on this device. A snowman is known by its place, to a quarter of its size.
+let met = new Set(); try { met = new Set(JSON.parse(localStorage.getItem('snowmen')) || []); } catch { }
+const tally = () => { $('found').hidden = look.pal !== SNOW; $('found').textContent = met.size ? `⛄ Snowmen found: ${met.size.toLocaleString('en')}` : '⛄ How many snowmen can you find? Press Dive.'; };
+const count = () => {
+  const c = dressed(); if (c === WHOLE || view.r > c.s + 4) return;
+  const cut = BigInt(F + Math.round(c.s) - 2), at = [c.x, c.y].map(v => (v + (1n << cut - 1n) >> cut).toString(36)).join(), had = met.size;
+  let h = 7, k = 11; for (const ch of at) { h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193); k = Math.imul(k ^ ch.charCodeAt(0), 0x5bd1e995) ^ k >>> 15; }
+  met.add((h >>> 0).toString(36) + (k >>> 0).toString(36)); if (met.size === had) return;
+  tally(); try { localStorage.setItem('snowmen', JSON.stringify([...met])); } catch { }
 };
+const measure = (c, n) => settle(sizeOf(c, n, F));
+
 const present = () => {
   gl.useProgram(pShow.p); const u = pShow.u, live = job && job.live ? job : null;
   [[shown, 'A', 0], [live, 'B', 1]].forEach(([j, k, n]) => {
@@ -285,7 +222,8 @@ const clampR = r => Math.max(DEEPEST, Math.min(HOME.r + 1.2, r));
 const unit = e => { const b = cv.getBoundingClientRect(), m = Math.min(b.width, b.height) / 2; return toPlane([(e.clientX - b.left - b.width / 2) / m, -(e.clientY - b.top - b.height / 2) / m]); };
 const move = (dx, dy) => { const e = Math.floor(view.r), m = 2 ** (view.r - e); view.x += big(dx * m, e); view.y += big(dy * m, e); const lim = 3n * ONE; for (const k of ['x', 'y']) view[k] = view[k] > lim ? lim : view[k] < -lim ? -lim : view[k]; touch(); };
 const zoomAt = (q, step) => { const r = clampR(view.r + step), k = 1 - 2 ** (r - view.r); move(q[0] * k, q[1] * k); view.r = r; touch(); };
-const halt = () => { flight = null; moving = 0; sync(); };
+let hunt = null;                            // a search for a copy, run a little in every frame
+const halt = () => { flight = null; hunt = null; if ($('note').textContent === LOOKING) $('note').hidden = true; moving = 0; sync(); };
 const flyTo = (to, pace) => {
   halt(); to = { x: to.x, y: to.y, r: clampR(to.r) };
   const dx = to.x - view.x, dy = to.y - view.y, gap = Math.max(dx ? bits(dx) : -2000, dy ? bits(dy) : -2000);
@@ -313,6 +251,7 @@ const frame = now => {
   requestAnimationFrame(frame); const dt = now - last; last = now; const sec = Math.min(.25, dt / 1000);
   if (!W || document.hidden) return;
   if (flight) fly(sec);
+  if (hunt) seek(now);
   if (spin) { spin.t += sec; const k = Math.max(0, Math.min(1, spin.t / spin.d)); if (k) { look.a = whole(spin.from + spin.by * k * k * (3 - 2 * k)); touch(); } if (k === 1) spin = null; }
   if (document.activeElement !== $('angle')) $('angle').value = look.a;
   if (moving) {
@@ -346,11 +285,19 @@ const readout = () => {
 
 /* ---------- Controls ---------- */
 let noteTimer; const note = t => { $('note').textContent = t; $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => $('note').hidden = true, 4200); };
-const sync = () => { $('dive').setAttribute('aria-pressed', !!(flight && flight.dive)); $('rise').setAttribute('aria-pressed', moving < 0); };
+const sync = () => { $('dive').setAttribute('aria-pressed', !!(hunt || flight && flight.dive)); $('rise').setAttribute('aria-pressed', moving < 0); };
+const LOOKING = 'Looking for a hidden copy…';
 const dive = () => {
-  if (flight && flight.dive) { halt(); return; } halt();
-  const to = findCopy(); if (!to) { note('No tiny copy found here. Move so the colourful edge of the set is near the middle, then dive again.'); return; }
-  copy = { x: to.x, y: to.y, ...to.copy }; flyTo(to, 2.6); if (look.pal === SNOW) turnTo(uprightOf(copy), .8); sync();
+  if (hunt || flight && flight.dive) { halt(); return; } halt(); if (!shown) return;
+  sampleSlot(shown); const all = cells().filter(c => c[0] >= 0 && c[2] < .85), spots = all.sort(() => Math.random() - .5).slice(0, 300).map(c => c[1]);
+  hunt = { it: findCopy({ ...view }, spots), born: performance.now() }; sync();
+};
+const seek = () => {
+  const end = performance.now() + 9, late = performance.now() - hunt.born; let r; do r = hunt.it.next(); while (!r.done && performance.now() < end);
+  if (!r.done && late < 14000) { if (late > 600) note(LOOKING); return; }
+  const to = r.done && r.value; log('dive', late, to && to.s); halt();
+  if (!to) { note('No hidden copy found here. Move so the colourful edge of the set is near the middle, then dive again.'); return; }
+  copy = to; flyTo({ x: to.x, y: to.y, r: to.s + 1.4 }, 2.6); if (look.pal === SNOW) turnTo(uprightOf(copy), .8); sync();
 };
 const rise = () => { const was = moving; halt(); if (!was) { moving = -1; sync(); } };
 const STANDING = { ...HOME, x: big(-.55, 0), r: HOME.r + .42 };
@@ -382,7 +329,7 @@ const pick = i => {                         // Snowman stands the set up; leavin
   const was = look.pal === SNOW; look.pal = i; if ((i === SNOW) === was) return;
   if (view.r > HOME.r - 1) home(); else turnTo(i === SNOW ? uprightOf(dressed()) : 0);
 };
-const showLook = () => { for (const k of ['bands', 'shift', 'relief', 'detail']) $(k).value = look[k]; $('cycle').checked = look.cycle; drawPals(); setPalette(); recolour = true; };
+const showLook = () => { for (const k of ['bands', 'shift', 'relief', 'detail']) $(k).value = look[k]; $('cycle').checked = look.cycle; drawPals(); setPalette(); tally(); recolour = true; };
 for (const k of ['bands', 'shift', 'relief']) $(k).oninput = e => { look[k] = +e.target.value; recolour = true; };
 $('detail').oninput = e => { look.detail = +e.target.value; touch(); };
 $('angle').oninput = e => { spin = null; look.a = whole(+e.target.value); touch(); };
@@ -404,7 +351,7 @@ const PLACES = [
 ];
 $('places').innerHTML = PLACES.map(([n, p]) => `<button>${n}<small>${UP10((HOME.r - p.r) * Math.log10(2))}</small></button>`).join('');
 function UP10(l) { return l < 4 ? Math.round(10 ** l).toLocaleString('en') + '×' : '10' + UP(Math.round(l)) + '×'; }
-[...$('places').children].forEach((b, i) => b.onclick = () => { if (look.pal !== SNOW) look.pal = PLACES[i][2]; showLook(); const [, p, , n] = PLACES[i]; if (n) copy = { x: p.x, y: p.y, ...measure([p.x, p.y], n, F) }; if (n && look.pal === SNOW) turnTo(uprightOf(copy), .8); flyTo(PLACES[i][1]); if (phone) setPanel(false); });
+[...$('places').children].forEach((b, i) => b.onclick = () => { if (look.pal !== SNOW) look.pal = PLACES[i][2]; showLook(); const [, p, , n] = PLACES[i]; if (n) copy = { x: p.x, y: p.y, ...measure([p.x, p.y], n) }; if (n && look.pal === SNOW) turnTo(uprightOf(copy), .8); flyTo(PLACES[i][1]); if (phone) setPanel(false); });
 
 /* ---------- Saving and sharing ---------- */
 const pack = v => { const d = Math.max(6, Math.ceil((HOME.r - v.r) * Math.log10(2)) + 5); return `${text(v.x, Math.min(d, 316))} ${text(v.y, Math.min(d, 316))} ${v.r.toFixed(3)}`; };
@@ -424,7 +371,7 @@ $('save').onclick = () => {
   present(); const c = document.createElement('canvas'); c.width = 300; c.height = 200; const s = Math.max(300 / W, 200 / H), w = W * s, h = H * s; c.getContext('2d').drawImage(cv, (300 - w) / 2, (200 - h) / 2, w, h);
   views.unshift({ at: pack(view), look: { ...look }, copy: copy && { x: text(copy.x, 316), y: text(copy.y, 316), s: copy.s, a: copy.a, fit: copy.fit }, img: c.toDataURL('image/jpeg', .8) }); views.splice(24); note(store() ? 'View saved on this device.' : 'This browser blocks storage, so the view lasts until you close the page.'); showSaved();
 };
-$('copy').onclick = async () => { const s = pack(view); try { await navigator.clipboard.writeText(s); note('Location copied.'); } catch { $('goto').value = s; $('goto').select(); note('Copy the selected text in the location box.'); } };
+$('copy').onclick = async () => { $('goto').value = pack(view); note(await copyFrom($('goto')) ? 'Location copied.' : 'Copy the selected text in the location box.'); };
 $('goform').onsubmit = e => { e.preventDefault(); const p = unpack($('goto').value); if (!p) { note('That is not a location. Paste the three numbers from Copy location.'); return; } flyTo(p); if (phone) setPanel(false); };
 
 // Opening a shared link: put on its look, float in to the place, then the greeting and fireworks.

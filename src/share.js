@@ -1,4 +1,8 @@
 /* ---------- Share dialog ---------- */
+// Copy what a text box holds; true if it worked. The second way is for browsers that refuse the first.
+const copyFrom = async box => {
+  try { await navigator.clipboard.writeText(box.value); return true; } catch { box.focus(); box.select(); try { return document.execCommand('copy'); } catch { return false; } }
+};
 const openShare = ({ getState, onOpen }) => {
   if (document.querySelector('dialog.share')) return;
   const dialog = document.createElement('dialog');
@@ -60,14 +64,7 @@ const openShare = ({ getState, onOpen }) => {
 
   find('.share-copy').onclick = async () => {
     status.textContent = '';
-    try {
-      await navigator.clipboard.writeText(link.value);
-      status.textContent = 'Link copied.';
-    } catch {
-      link.focus();
-      link.select();
-      status.textContent = 'Copy the selected link.';
-    }
+    status.textContent = await copyFrom(link) ? 'Link copied.' : 'Copy the selected link.';
   };
   find('.share-preview').onclick = () => {
     const to = hash;

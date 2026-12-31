@@ -16,8 +16,8 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - name: Check that dist matches the source, and test share links and the message filter
-        run: node build.mjs && git diff --exit-code --stat && node --test tools/check-links.mjs tools/check-words.mjs
+      - name: Check that dist matches the source, and test share links, the message filter, Dive and the engine
+        run: node build.mjs && git diff --exit-code --stat && node --test tools/check-*.mjs
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

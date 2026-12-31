@@ -16,6 +16,9 @@ tests the link format.
 The site at https://snowman.emadgohari.com opens in the Snowman theme. To update it, run the
 "Publish site" workflow on GitHub (`gh workflow run publish.yml`). Pushing alone does not publish.
 
+The page counts the different snowmen you find, on your own device only. A snowman is a true small copy
+of the whole set, with a heart-shaped body, a head and two hands; round bulbs do not count.
+
 - `engine/`: Blood code that computes one high-precision orbit per view, compiled to `engine.wasm`.
   It also supports four other fractal families that the page does not use yet.
 - `src/`: the page, the WebGL shaders and the app script.

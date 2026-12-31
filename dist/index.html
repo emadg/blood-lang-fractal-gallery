@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-u88wBJrHDvDBTGsbFrGof3GtPwv1nhissv2duZuA0JM=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-V8N8uZfi4CfiFPoTw06WrF2SnisDdi+QWFHjMcHIF0s=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mandelbrot explorer</title>
@@ -33,6 +33,7 @@ button,input{font:inherit;color:inherit}
 #mag{font-size:clamp(30px,4vw,44px);line-height:1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 #mag sup{font-size:.55em;line-height:0;vertical-align:.75em}
 #like{color:var(--mist);margin-top:4px;min-height:1.45em}
+#found{color:#ffd27a;font-weight:600;margin-top:2px}
 #depth .row{display:flex;align-items:center;margin:6px -14px 0}
 #depth input{flex:1;margin:0 10px}
 #panel{right:0;top:0;bottom:0;width:320px;overflow-y:auto;padding:0 18px 24px}
@@ -259,7 +260,7 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
   <form id="goform" style="margin-top:8px"><label for="goto">Go to a copied location</label><div class="two" style="margin-top:4px"><input type="text" id="goto" autocomplete="off" spellcheck="false"><button class="btn" style="flex:none">Go</button></div></form>
   <h3>Keys</h3><p style="color:var(--mist)">Arrows move, + and − zoom, [ and ] turn, D dives to a tiny copy of the set hidden nearby, U comes back up, H goes home, Esc stops.</p>
  </aside>
- <div class="box" id="depth"><div id="mag" role="status" aria-live="off"></div><p id="like"></p>
+ <div class="box" id="depth"><div id="mag" role="status" aria-live="off"></div><p id="like"></p><p id="found" role="status" hidden></p>
   <div class="row"><button class="btn" id="dive" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg>Dive</button><button class="btn" id="rise" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6"/></svg>Rise</button><input type="range" id="depthr" min="0" max="1" step="any" aria-label="Depth"><button class="btn" id="home">Home</button></div></div>
  <div class="box" id="note" role="status" hidden></div>
 </main>
@@ -334,7 +335,8 @@ float disc(vec2 p, vec2 c, float r, float w){ return 1.-smoothstep(r-w, r+w, len
 float slab(vec2 p, vec2 a, vec2 b, float w){ vec2 d = max(a-p, p-b); return 1.-smoothstep(-w, w, max(d.x,d.y)); }
 vec2 times(vec2 a, vec2 b){ return vec2(a.x*b.x-a.y*b.y, a.x*b.y+a.y*b.x); }
 // Copies are slightly bent. This straightens one, so that its hands land where the whole set has them.
-vec2 straighten(vec2 u){ return dot(u,u) > 5. ? u : u + times(times(u, u+vec2(1,0)), uFit.xy + times(uFit.zw, u)); }
+// Far from the copy the bend means nothing, and could fold a second snowman into the picture: no clothes there.
+vec2 straighten(vec2 u){ vec2 by = times(times(u, u+vec2(1,0)), uFit.xy + times(uFit.zw, u)); return dot(by,by) > .12 ? vec2(9) : u + by; }
 // Only the ball, head, hat and hands wear anything. Other copies nearby stay plain snow.
 vec3 snowman(vec2 p, float w, float slack){
   vec2 k = p/(1.+slack), u = vec2(k.x-.25, k.y); float q2 = dot(u,u), g = abs(p.y);
@@ -484,6 +486,10 @@ const decodeShare = async hash => {
 };
 
 /* ---------- Share dialog ---------- */
+// Copy what a text box holds; true if it worked. The second way is for browsers that refuse the first.
+const copyFrom = async box => {
+  try { await navigator.clipboard.writeText(box.value); return true; } catch { box.focus(); box.select(); try { return document.execCommand('copy'); } catch { return false; } }
+};
 const openShare = ({ getState, onOpen }) => {
   if (document.querySelector('dialog.share')) return;
   const dialog = document.createElement('dialog');
@@ -545,14 +551,7 @@ const openShare = ({ getState, onOpen }) => {
 
   find('.share-copy').onclick = async () => {
     status.textContent = '';
-    try {
-      await navigator.clipboard.writeText(link.value);
-      status.textContent = 'Link copied.';
-    } catch {
-      link.focus();
-      link.select();
-      status.textContent = 'Copy the selected link.';
-    }
+    status.textContent = await copyFrom(link) ? 'Link copied.' : 'Copy the selected link.';
   };
   find('.share-preview').onclick = () => {
     const to = hash;
@@ -572,6 +571,130 @@ const openShare = ({ getState, onOpen }) => {
   dialog.showModal();
   text.focus();
 };
+
+/* ---------- Finding tiny copies of the set ----------
+   1. scan: follow many points of the view at once, as small offsets from one exact orbit, and note the step at
+      which each comes close enough to 0 that a centre of that period must be near.
+   2. centre: Newton's method, in exact arithmetic, gives the centre. Low periods are tried first: they are cheap.
+   3. sizeOf: the orbit's derivatives give the size and tilt, and tell a snowman (heart shape) from a round bulb.
+   Everything slow is a generator that pauses often, so a search can take seconds without freezing the page. */
+const settle = (it, ms = Infinity) => { const end = performance.now() + ms; let r; do r = it.next(); while (!r.done && performance.now() < end); return r.done ? r.value : null; };
+
+const field = P => {                        // complex arithmetic with P fraction bits
+  const B = BigInt(P), one = 1n << B, mul = (a, b) => [(a[0] * b[0] - a[1] * b[1]) >> B, (a[0] * b[1] + a[1] * b[0]) >> B];
+  const lg = a => { const t = a[0] * a[0] + a[1] * a[1]; return t ? (t.toString(2).length - 2 * P) / 2 : -1e5; };
+  const div = (a, b) => { const t = b[0] * b[0] + b[1] * b[1]; if (!t) return null; const u = [a[0] * b[0] + a[1] * b[1], a[1] * b[0] - a[0] * b[1]]; return [(u[0] << B) / t, (u[1] << B) / t]; };
+  const next = (z, c) => [(z[0] * z[0] - z[1] * z[1] >> B) + c[0], (z[0] * z[1] >> (B - 1n)) + c[1]];
+  const step = (z, d, c) => { d = mul(d, z); return [next(z, c), [2n * d[0] + one, 2n * d[1]]]; };
+  // Must be asked at every step: once a point escapes, its digits double each time, which would freeze the page.
+  const far = one << 6n, gone = z => z[0] > far || z[0] < -far || z[1] > far || z[1] < -far;
+  const cut = BigInt(Math.max(0, P - 900)), unit = 2 ** -(P - Number(cut)), real = v => Number(v >> cut) * unit;
+  return { P, one, mul, lg, div, next, step, gone, real };
+};
+
+// Numbers too large or small for a double: [re, im, power of two].
+const fit2 = (x, y, e) => { const m = Math.max(Math.abs(x), Math.abs(y)); if (!m) return [0, 0, 0]; if (m < 1e50 && m > 1e-50) return [x, y, e]; const k = Math.floor(Math.log2(m)); return [x / 2 ** k, y / 2 ** k, e + k]; };
+const times2 = (a, b) => fit2(a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0], a[2] + b[2]);
+const plus2 = (a, b) => { if (!a[0] && !a[1]) return b; if (!b[0] && !b[1]) return a; if (a[2] < b[2]) [a, b] = [b, a]; const k = 2 ** (b[2] - a[2]); return fit2(a[0] + b[0] * k, a[1] + b[1] * k, a[2]); };
+const over2 = (a, b) => { const t = b[0] * b[0] + b[1] * b[1]; return fit2((a[0] * b[0] + a[1] * b[1]) / t, (a[1] * b[0] - a[0] * b[1]) / t, a[2] - b[2]); };
+
+function* scan(v, spots, near, steps) {      // spots are plane offsets in units of 2^v.r; near is log2 of the reach
+  const P = Math.min(F, Math.ceil(Math.max(0, -v.r) * 1.15 + 100)), { next, gone, real } = field(P), sh = BigInt(F - P), c = [v.x >> sh, v.y >> sh];
+  const X = new Float64Array(steps + 1), Y = new Float64Array(steps + 1); let z = [0n, 0n], len = 0, ready = 0;
+  const found = [], scale = 2 ** v.r;
+  const grow = function* (to) { while (ready < to && !len) { z = next(z, c); ready++; X[ready] = real(z[0]); Y[ready] = real(z[1]); if (gone(z)) len = ready; if (!(ready & 63)) yield; } };
+  for (const q of spots) {
+    const cx = q[0] * scale, cy = q[1] * scale; let a = 0, b = 0, j = 0, dx = 0, dy = 0, one = 1, reach = 2 ** near;
+    for (let i = 1; i <= steps; i++) {
+      const wx = X[j] + a, wy = Y[j] + b, ex = 2 * (wx * dx - wy * dy) + one; dy = 2 * (wx * dy + wy * dx); dx = ex;
+      const tx = 2 * X[j] + a, ty = 2 * Y[j] + b, na = tx * a - ty * b + cx; b = tx * b + ty * a + cy; a = na; j++;
+      if (j > ready && !len) yield* grow(Math.min(steps, j + 2000));
+      const x = X[j] + a, y = Y[j] + b, m = Math.max(Math.abs(x), Math.abs(y)), g = Math.max(Math.abs(dx), Math.abs(dy));
+      if (m > 4) break;
+      if (m < reach * g) { found.push([i, q]); break; }
+      if (g > 1e90) { dx *= 2 ** -200; dy *= 2 ** -200; one *= 2 ** -200; reach *= 2 ** 200; }
+      if (m < Math.max(Math.abs(a), Math.abs(b)) || (len && j >= len)) { a = x; b = y; j = 0; }
+      if (!(i & 4095)) yield;
+    }
+    yield;
+  }
+  return found;
+}
+
+function* centre(f, c, n, done, tries = 40) {     // Newton's method; done is log2 of the last step's allowed size
+  for (let t = 0; t < tries; t++) {
+    let z = [0n, 0n], d = [0n, 0n]; for (let i = 0; i < n; i++) { [z, d] = f.step(z, d, c); if (f.gone(z)) return null; if (!(i & 31)) yield; }
+    const s = f.div(z, d); if (!s) return null; c = [c[0] - s[0], c[1] - s[1]]; if (f.lg(s) < done) return c;
+  }
+  return null;
+}
+
+// s is log2 of the copy's size and a its tilt: its head's centre is at c minus that. Null unless it is a
+// true copy of the whole set, with a heart-shaped body, a head and two hands, and at least 2^least in size.
+function* sizeOf(c, n, P, least = -1e4) {
+  const f = field(P), two = [2, 0, 0], one = [1, 0, 0]; let z = c, dc = one, dz = one, cc = [0, 0, 0], cz = [0, 0, 0];
+  for (let i = 1; i < n; i++) {
+    const w = fit2(2 * f.real(z[0]), 2 * f.real(z[1]), 0);
+    cc = plus2(times2(w, cc), times2(two, times2(dc, dc))); cz = plus2(times2(w, cz), times2(two, times2(dc, dz))); dc = plus2(times2(w, dc), one); dz = times2(w, dz);
+    z = f.next(z, c); if (f.gone(z)) return null; if (!(i & 31)) yield;
+  }
+  const est = over2(one, times2(dc, dz)), e = times2(plus2(over2(cc, times2(two, dc)), over2(cz, dz)), est), er = -e[0] * 2 ** e[2], ei = -e[1] * 2 ** e[2];
+  if (!(Math.hypot(er, ei) < Math.hypot(er - 1, ei))) return null;
+  const s = Math.log2(Math.hypot(est[0], est[1])) + est[2], tilt = Math.atan2(est[1], est[0]); if (s < least) return null;
+  // A snowman needs a head: a centre of period 2n, 1 body-length away. Where it really is gives the exact size.
+  const e0 = Math.floor(s), k = 2 ** (s - e0), big_ = v => shl(BigInt(Math.round(v * k * 2 ** 50)), P + e0 - 50);
+  const head = yield* centre(f, [c[0] - big_(Math.cos(tilt)), c[1] - big_(Math.sin(tilt))], 2 * n, s - 30, 12); if (!head) return null;
+  const arm = [c[0] - head[0], c[1] - head[1]], up = BigInt(Math.max(0, Math.round(-s))), x = f.real(arm[0] << up), y = f.real(arm[1] << up), size = Math.log2(Math.hypot(x, y)) - Number(up);
+  if (!(Math.abs(size - s) < .5)) return null;
+  if (size < -60 && n > 500) return { s: size, a: Math.atan2(y, x) };    // copies this small are not bent
+  const fit = yield* fitOf(f, c, arm, n, size); return fit && { s: size, a: Math.atan2(y, x), fit };
+}
+// How the copy is bent: find the true centres of its two hands (period 3n) and return the p and q for which
+// u + u(u+1)(p + qu) moves them to where the whole set has them. Body and head stay put.
+function* fitOf(f, c, arm, n, size) {
+  const fix = v => BigInt(Math.round(v * 2 ** 50)) * f.one >> 50n, cx = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], over = (a, b) => { const t = b[0] ** 2 + b[1] ** 2; return [(a[0] * b[0] + a[1] * b[1]) / t, (a[1] * b[0] - a[0] * b[1]) / t]; };
+  const found = [];
+  for (const y of [.7448617666, -.7448617666]) {
+    const want = [-.1225611669, y], by = f.mul(arm, want.map(fix)), h = yield* centre(f, [c[0] + by[0], c[1] + by[1]], 3 * n, size - 24, 14);
+    const u = h && f.div([h[0] - c[0], h[1] - c[1]], arm); if (!u) return null;
+    const at = u.map(f.real); if (Math.hypot(at[0] - want[0], at[1] - want[1]) > .3) return null;
+    found.push([at, over([want[0] - at[0], want[1] - at[1]], cx(at, [at[0] + 1, at[1]]))]);
+  }
+  const [[u, g], [v, k]] = found, q = over([g[0] - k[0], g[1] - k[1]], [u[0] - v[0], u[1] - v[1]]), qu = cx(q, u);
+  return [g[0] - qu[0], g[1] - qu[1], ...q];
+}
+
+// The copy of period n near the plane offset q of the view v, or null.
+function* copyAt(v, q, n, P, least) {
+  const f = field(P), sh = BigInt(F - P), e = Math.floor(v.r), k = 2 ** (v.r - e);
+  const c = yield* centre(f, [v.x + big(q[0] * k, e) >> sh, v.y + big(q[1] * k, e) >> sh], n, 12 - P); if (!c) return null;
+  const x = c[0] << sh, y = c[1] << sh; if (Math.hypot(num(x - v.x, e), num(y - v.y, e)) > 1.5 * k) return null;
+  const got = yield* sizeOf(c, n, P, least); return got && got.s > 40 - P ? { x, y, n, ...got } : null;
+}
+// Copies are looked for in proportion to the view: from 2^4 to 2^24 (17 million) times smaller than it. Deep
+// places often have none that big, so there the smallest allowed goes down with the depth.
+function* findCopy(v, spots) {
+  const born = performance.now(), least = Math.max(DEEPEST + 4, v.r - Math.max(24, -1.2 * v.r)), P = Math.min(F, Math.ceil(Math.max(0, -v.r) * 2.4 + 120)), seen = {}; let best = null;
+  for (const reach of [3.5, 6, 9, 12]) {     // look around each point, then closer and closer to it
+    const order = (yield* scan(v, spots, v.r - reach, 120000)).map(([n, q]) => [n * (1 + Math.random()), n, q]).sort((a, b) => a[0] - b[0]);
+    for (const [, n, q] of order) {
+      if ((seen[n] = (seen[n] || 0) + 1) > 3) continue;
+      const time = performance.now() - born; if (time > 8000 || (best && time > 1500)) return best;
+      const got = yield* copyAt(v, q, n, P, least); if (!got || got.s > v.r - 4) continue;
+      if (got.s < v.r - 9) return got; best = best || got;
+    }
+    if (best) return best;
+  }
+  return best;
+}
+// The snowman the view has stopped at, judged by the period most of the inside points share.
+function* copyHere(v, spots) {
+  const count = {}, at = {}; for (const [n, q] of yield* scan(v, spots, v.r - 1.2, 20000)) { count[n] = (count[n] || 0) + 1; at[n] = at[n] || q; }
+  for (const n of Object.keys(count).map(Number).sort((a, b) => count[b] - count[a]).slice(0, 6)) {
+    const got = yield* copyAt(v, at[n], n, Math.min(F, Math.ceil(-v.r * 2.2 + 140)), v.r - 6); if (got && got.s < v.r + 3) return got;
+  }
+  return null;
+}
 
 /* ---------- New Year greeting ---------- */
 const startParty = ({ host, message, onClose }) => {
@@ -983,7 +1106,7 @@ const work = dt => {
   if (!j.layer) { levels(s, first); shown = j; j.live = false; }
   log(j.coarse ? 'coarse' : 'layer' + j.layer, performance.now() - j.born, j.iters + ' iters'); j.born = performance.now();
   j.layer++; j.n = 0; j.stop = Infinity; dirty = true; colour(j, j.layer);
-  if (j.layer === 1 && !j.coarse && look.pal === SNOW && !flight && !moving) dressNearby();
+  if (j.layer === 1 && !j.coarse && look.pal === SNOW && !flight && !moving) { dressNearby(); count(); }
   if (j.coarse || j.layer === LAYERS) job = null;
 };
 const levels = (s, snap) => {
@@ -992,88 +1115,25 @@ const levels = (s, snap) => {
   if (snap) { lo = loT; hi = hiT; first = false; }
 };
 
-/* ---------- Dive: find a tiny copy of the set near the middle of the view ----------
-   Around any detailed point, the first n whose critical orbit can reach 0 inside a small disc is the
-   period of a copy there. Newton's method then gives its centre, and the orbit's derivative its size. */
-const field = P => {                        // complex arithmetic with P fraction bits
-  const B = BigInt(P), one = 1n << B, mul = (a, b) => [(a[0] * b[0] - a[1] * b[1]) >> B, (a[0] * b[1] + a[1] * b[0]) >> B];
-  const polar = a => { const n = Math.max(0, Math.max(a[0].toString(2).length, a[1].toString(2).length) - 50), x = Number(a[0] >> BigInt(n)), y = Number(a[1] >> BigInt(n)); return [Math.log2(Math.hypot(x, y)) + n - P, Math.atan2(y, x)]; };
-  const lg = a => { const t = a[0] * a[0] + a[1] * a[1]; return t ? (t.toString(2).length - 2 * P) / 2 : -1e5; };
-  const div = (a, b) => { const t = b[0] * b[0] + b[1] * b[1]; if (!t) return null; const u = [a[0] * b[0] + a[1] * b[1], a[1] * b[0] - a[0] * b[1]]; return [(u[0] << B) / t, (u[1] << B) / t]; };
-  const step = (z, d, c) => { d = mul(d, z); return [[(z[0] * z[0] - z[1] * z[1] >> B) + c[0], (z[0] * z[1] >> (B - 1n)) + c[1]], [2n * d[0] + one, 2n * d[1]]]; };
-  // Must be asked at every step: once a point escapes, its digits double each time, which would freeze the page.
-  const far = one << 40n, gone = z => z[0] > far || z[0] < -far || z[1] > far || z[1] < -far;
-  return { mul, polar, lg, div, step, one, gone };
-};
-// Size and tilt of the copy with centre c and period n: first an estimate from the orbit, then exactly,
-// as the distance from its body's centre to its head's centre (period 2n), which is 1 in the whole set.
-// How the copy is bent: find the true centres of its two hands (period 3n) and return the p and q for which
-// u + u(u+1)(p + qu) moves them to where the whole set has them. Body and head stay put. Deep copies are straight.
-const fitOf = (c, head, n, P, size, until) => {
-  if (size < -60 || n > 500) return undefined;
-  const { mul, lg, div, step } = field(P), arm = [c[0] - head[0], c[1] - head[1]], B = BigInt(P), fix = v => BigInt(Math.round(v * 2 ** 50)) << B >> 50n, cx = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], over = (a, b) => { const t = b[0] ** 2 + b[1] ** 2; return [(a[0] * b[0] + a[1] * b[1]) / t, (a[1] * b[0] - a[0] * b[1]) / t]; };
-  const found = [];
-  for (const y of [.7448617666, -.7448617666]) {
-    const want = [-.1225611669, y], by = mul(arm, want.map(fix)); let h = [c[0] + by[0], c[1] + by[1]], ok = false;
-    for (let t = 0; t < 14 && !ok; t++) { let z = [0n, 0n], d = [0n, 0n]; for (let i = 0; i < 3 * n; i++) { [z, d] = step(z, d, h); if (lg(z) > 6 || !(i & 63) && performance.now() > until) return undefined; } const v = div(z, d); if (!v) return undefined; h = [h[0] - v[0], h[1] - v[1]]; ok = lg(v) < size - 24; }
-    const u = ok && div([h[0] - c[0], h[1] - c[1]], arm); if (!u) return undefined;
-    const at = u.map(v => Number(v * (1n << 50n) >> B) / 2 ** 50); if (Math.hypot(at[0] - want[0], at[1] - want[1]) > .3) return undefined;
-    found.push([at, over([want[0] - at[0], want[1] - at[1]], cx(at, [at[0] + 1, at[1]]))]);
-  }
-  const [[u, g], [v, k]] = found, q = over([g[0] - k[0], g[1] - k[1]], [u[0] - v[0], u[1] - v[1]]), qu = cx(q, u);
-  return [g[0] - qu[0], g[1] - qu[1], ...q];
-};
-const measure = (...a) => { const t0 = performance.now(), r = sizeOf(...a); log('measure', performance.now() - t0, a[1]); return r; };
-const sizeOf = (c, n, P, until = Infinity, least = -1e4) => {   // gives s = -1e5 when the copy is smaller than 2^least
-  const none = { s: -1e5, a: 0 }, late = i => !(i & 63) && performance.now() > until;
-  const { mul, polar, lg, div, step, one, gone } = field(P); let z = [0n, 0n], l = [one, 0n], sum = [one, 0n];
-  for (let i = 1; i < n; i++) { z = step(z, l, c)[0]; if (gone(z)) return none; l = mul(l, z); l = [2n * l[0], 2n * l[1]]; const w = div([one, 0n], l); if (w) sum = [sum[0] + w[0], sum[1] + w[1]]; if (!(i & 15) && lg(l) > P || late(i)) return none; }
-  const est = div([one, 0n], mul(sum, mul(l, l))); if (!est) return none; const rough = polar(est); if (rough[0] < least) return none;
-  let h = [c[0] - est[0], c[1] - est[1]];
-  for (let t = 0; t < 12; t++) { let d = [0n, 0n]; z = [0n, 0n]; for (let i = 0; i < 2 * n; i++) { [z, d] = step(z, d, h); if (lg(z) > 6 || late(i)) return { s: rough[0], a: rough[1] }; } const v = div(z, d); if (!v) break; h = [h[0] - v[0], h[1] - v[1]]; if (lg(v) < rough[0] - 30) { const e = polar([c[0] - h[0], c[1] - h[1]]); if (Math.abs(e[0] - rough[0]) < 1) return { s: e[0], a: e[1], fit: fitOf(c, h, n, P, e[0], until) }; break; } }
-  return { s: rough[0], a: rough[1] };
-};
-// Dress the copy the view has stopped at, if it is a new one. Uses the sample just read back.
-const dressNearby = () => {
+// Points of the picture on screen, as plane offsets in units of the view: [iterations, offset, distance].
+const cells = () => { const j = shown, m = Math.min(j.w, j.h), out = []; for (let i = 0; i < GRID * GRID; i++) { const q = [((i % GRID + .5) / GRID - .5) * 2 * j.w / m, ((Math.floor(i / GRID) + .5) / GRID - .5) * 2 * j.h / m]; out.push([gridF[i * 4], toPlane(q), Math.hypot(...q)]); } return out; };
+const dressNearby = () => {                 // uses the sample just read back
   if (view.r > -1.5 || (copy && bodyAt(view)[4])) return;
-  const j = shown, m = Math.min(j.w, j.h); let at = null, near = 1.2;
-  for (let i = 0; i < GRID * GRID; i++) { if (gridF[i * 4] >= 0) continue; const q = [((i % GRID + .5) / GRID - .5) * 2 * j.w / m, ((Math.floor(i / GRID) + .5) / GRID - .5) * 2 * j.h / m], d = Math.hypot(...q); if (d < near) { near = d; at = q; } }
-  if (!at) return;
-  const P = Math.min(F, Math.ceil(-view.r * 2.2 + 140)), { lg, div, step, gone } = field(P), cut = b => b >> BigInt(F - P), e = Math.floor(view.r), k = 2 ** (view.r - e), q = toPlane(at), until = performance.now() + 60;
-  let c = [cut(view.x + big(q[0] * k, e)), cut(view.y + big(q[1] * k, e))], z = [0n, 0n], d = [0n, 0n], n = 0;
-  for (let i = 1; i < 20000; i++) { [z, d] = step(z, d, c); if (lg(z) < lg(d) + view.r - .5) { n = i; break; } if (!(i & 127) && performance.now() > until) return; }
-  if (!n) return;
-  for (let t = 0; ; t++) { if (t > 30 || performance.now() > until) return; z = [0n, 0n]; d = [0n, 0n]; for (let i = 0; i < n; i++) { [z, d] = step(z, d, c); if (gone(z) || !(i & 63) && performance.now() > until) return; } const s = div(z, d); if (!s) return; c = [c[0] - s[0], c[1] - s[1]]; if (lg(s) < 12 - P) break; }
-  const got = measure(c, n, P, until + 40); if (got.s > view.r + 3 || got.s < view.r - 6) return;
-  copy = { x: c[0] << BigInt(F - P), y: c[1] << BigInt(F - P), ...got }; recolour = true;
+  const inside = cells().filter(c => c[0] < 0 && c[2] < 1.2).sort((a, b) => a[2] - b[2]), every = Math.ceil(inside.length / 40);
+  const got = inside.length && settle(copyHere({ ...view }, inside.filter((c, i) => !(i % every)).map(c => c[1])), 90); if (got) { copy = got; recolour = true; }
 };
-const findCopy = () => {
-  if (!shown) return null;
-  sampleSlot(shown); const m = Math.min(shown.w, shown.h), spots = [], until = performance.now() + 700, r0 = view.r;
-  for (let i = 0; i < GRID * GRID; i++) { const v = gridF[i * 4], q = [((i % GRID + .5) / GRID - .5) * 2 * shown.w / m, ((Math.floor(i / GRID) + .5) / GRID - .5) * 2 * shown.h / m], d = Math.hypot(...q); if (v >= 0 && d < .85) spots.push([v, q, d]); }
-  if (!spots.length) return null;
-  spots.sort((a, b) => b[0] - a[0]); const near = spots.slice(0, Math.max(12, spots.length >> 2)).map(s => [Math.random() + s[2], s[1]]).sort((a, b) => a[0] - b[0]);
-  const P = Math.min(F, Math.ceil(Math.max(0, -r0) * 2.6 + 160)), one = 1n << BigInt(P), cutTo = b => b >> BigInt(F - P);
-  const { lg, div, step, gone } = field(P);
-  const e = Math.floor(r0), k = 2 ** (r0 - e), home = [cutTo(view.x), cutTo(view.y)];
-  // Skip copies over 2^24 (17 million) times smaller than the view. Deep places have none that big, so allow more there.
-  const least = r0 - Math.max(24, -1.2 * r0);
-  let best = null;
-  for (const [, spot] of near) {
-    const q = toPlane(spot);
-    if (performance.now() > until) break;
-    let c = [cutTo(view.x + big(q[0] * k, e)), cutTo(view.y + big(q[1] * k, e))], z = [0n, 0n], d = [0n, 0n], n = 0;
-    for (let i = 1; i < 20000; i++) { [z, d] = step(z, d, c); const l = lg(z); if (l > 3) break; if (l < lg(d) + r0 - 5) { n = i; break; } if (!(i & 255) && performance.now() > until) break; }
-    if (!n) continue;
-    let ok = false;
-    for (let t = 0; t < 40 && performance.now() < until; t++) { z = [0n, 0n]; d = [0n, 0n]; for (let i = 0; i < n; i++) { [z, d] = step(z, d, c); if (gone(z) || !(i & 63) && performance.now() > until) break; } if (gone(z) || performance.now() > until) break; const s = div(z, d); if (!s) break; c = [c[0] - s[0], c[1] - s[1]]; if (lg(s) < 12 - P) { ok = true; break; } }
-    if (!ok || lg([c[0] - home[0], c[1] - home[1]]) > r0 + .5) continue;
-    const got = measure(c, n, P, until + 100, least), size = got.s; if (!(size < r0 - 4) || size < 40 - P || size < DEEPEST + 4) continue;
-    const found = { x: c[0] << BigInt(F - P), y: c[1] << BigInt(F - P), r: size + 1.4, copy: got };
-    if (size < r0 - 9) return found; best = best || found;
-  }
-  return best;
+// Snowmen found: each tiny one counts once, on this device. A snowman is known by its place, to a quarter of its size.
+let met = new Set(); try { met = new Set(JSON.parse(localStorage.getItem('snowmen')) || []); } catch { }
+const tally = () => { $('found').hidden = look.pal !== SNOW; $('found').textContent = met.size ? `⛄ Snowmen found: ${met.size.toLocaleString('en')}` : '⛄ How many snowmen can you find? Press Dive.'; };
+const count = () => {
+  const c = dressed(); if (c === WHOLE || view.r > c.s + 4) return;
+  const cut = BigInt(F + Math.round(c.s) - 2), at = [c.x, c.y].map(v => (v + (1n << cut - 1n) >> cut).toString(36)).join(), had = met.size;
+  let h = 7, k = 11; for (const ch of at) { h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193); k = Math.imul(k ^ ch.charCodeAt(0), 0x5bd1e995) ^ k >>> 15; }
+  met.add((h >>> 0).toString(36) + (k >>> 0).toString(36)); if (met.size === had) return;
+  tally(); try { localStorage.setItem('snowmen', JSON.stringify([...met])); } catch { }
 };
+const measure = (c, n) => settle(sizeOf(c, n, F));
+
 const present = () => {
   gl.useProgram(pShow.p); const u = pShow.u, live = job && job.live ? job : null;
   [[shown, 'A', 0], [live, 'B', 1]].forEach(([j, k, n]) => {
@@ -1094,7 +1154,8 @@ const clampR = r => Math.max(DEEPEST, Math.min(HOME.r + 1.2, r));
 const unit = e => { const b = cv.getBoundingClientRect(), m = Math.min(b.width, b.height) / 2; return toPlane([(e.clientX - b.left - b.width / 2) / m, -(e.clientY - b.top - b.height / 2) / m]); };
 const move = (dx, dy) => { const e = Math.floor(view.r), m = 2 ** (view.r - e); view.x += big(dx * m, e); view.y += big(dy * m, e); const lim = 3n * ONE; for (const k of ['x', 'y']) view[k] = view[k] > lim ? lim : view[k] < -lim ? -lim : view[k]; touch(); };
 const zoomAt = (q, step) => { const r = clampR(view.r + step), k = 1 - 2 ** (r - view.r); move(q[0] * k, q[1] * k); view.r = r; touch(); };
-const halt = () => { flight = null; moving = 0; sync(); };
+let hunt = null;                            // a search for a copy, run a little in every frame
+const halt = () => { flight = null; hunt = null; if ($('note').textContent === LOOKING) $('note').hidden = true; moving = 0; sync(); };
 const flyTo = (to, pace) => {
   halt(); to = { x: to.x, y: to.y, r: clampR(to.r) };
   const dx = to.x - view.x, dy = to.y - view.y, gap = Math.max(dx ? bits(dx) : -2000, dy ? bits(dy) : -2000);
@@ -1122,6 +1183,7 @@ const frame = now => {
   requestAnimationFrame(frame); const dt = now - last; last = now; const sec = Math.min(.25, dt / 1000);
   if (!W || document.hidden) return;
   if (flight) fly(sec);
+  if (hunt) seek(now);
   if (spin) { spin.t += sec; const k = Math.max(0, Math.min(1, spin.t / spin.d)); if (k) { look.a = whole(spin.from + spin.by * k * k * (3 - 2 * k)); touch(); } if (k === 1) spin = null; }
   if (document.activeElement !== $('angle')) $('angle').value = look.a;
   if (moving) {
@@ -1155,11 +1217,19 @@ const readout = () => {
 
 /* ---------- Controls ---------- */
 let noteTimer; const note = t => { $('note').textContent = t; $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => $('note').hidden = true, 4200); };
-const sync = () => { $('dive').setAttribute('aria-pressed', !!(flight && flight.dive)); $('rise').setAttribute('aria-pressed', moving < 0); };
+const sync = () => { $('dive').setAttribute('aria-pressed', !!(hunt || flight && flight.dive)); $('rise').setAttribute('aria-pressed', moving < 0); };
+const LOOKING = 'Looking for a hidden copy…';
 const dive = () => {
-  if (flight && flight.dive) { halt(); return; } halt();
-  const to = findCopy(); if (!to) { note('No tiny copy found here. Move so the colourful edge of the set is near the middle, then dive again.'); return; }
-  copy = { x: to.x, y: to.y, ...to.copy }; flyTo(to, 2.6); if (look.pal === SNOW) turnTo(uprightOf(copy), .8); sync();
+  if (hunt || flight && flight.dive) { halt(); return; } halt(); if (!shown) return;
+  sampleSlot(shown); const all = cells().filter(c => c[0] >= 0 && c[2] < .85), spots = all.sort(() => Math.random() - .5).slice(0, 300).map(c => c[1]);
+  hunt = { it: findCopy({ ...view }, spots), born: performance.now() }; sync();
+};
+const seek = () => {
+  const end = performance.now() + 9, late = performance.now() - hunt.born; let r; do r = hunt.it.next(); while (!r.done && performance.now() < end);
+  if (!r.done && late < 14000) { if (late > 600) note(LOOKING); return; }
+  const to = r.done && r.value; log('dive', late, to && to.s); halt();
+  if (!to) { note('No hidden copy found here. Move so the colourful edge of the set is near the middle, then dive again.'); return; }
+  copy = to; flyTo({ x: to.x, y: to.y, r: to.s + 1.4 }, 2.6); if (look.pal === SNOW) turnTo(uprightOf(copy), .8); sync();
 };
 const rise = () => { const was = moving; halt(); if (!was) { moving = -1; sync(); } };
 const STANDING = { ...HOME, x: big(-.55, 0), r: HOME.r + .42 };
@@ -1191,7 +1261,7 @@ const pick = i => {                         // Snowman stands the set up; leavin
   const was = look.pal === SNOW; look.pal = i; if ((i === SNOW) === was) return;
   if (view.r > HOME.r - 1) home(); else turnTo(i === SNOW ? uprightOf(dressed()) : 0);
 };
-const showLook = () => { for (const k of ['bands', 'shift', 'relief', 'detail']) $(k).value = look[k]; $('cycle').checked = look.cycle; drawPals(); setPalette(); recolour = true; };
+const showLook = () => { for (const k of ['bands', 'shift', 'relief', 'detail']) $(k).value = look[k]; $('cycle').checked = look.cycle; drawPals(); setPalette(); tally(); recolour = true; };
 for (const k of ['bands', 'shift', 'relief']) $(k).oninput = e => { look[k] = +e.target.value; recolour = true; };
 $('detail').oninput = e => { look.detail = +e.target.value; touch(); };
 $('angle').oninput = e => { spin = null; look.a = whole(+e.target.value); touch(); };
@@ -1213,7 +1283,7 @@ const PLACES = [
 ];
 $('places').innerHTML = PLACES.map(([n, p]) => `<button>${n}<small>${UP10((HOME.r - p.r) * Math.log10(2))}</small></button>`).join('');
 function UP10(l) { return l < 4 ? Math.round(10 ** l).toLocaleString('en') + '×' : '10' + UP(Math.round(l)) + '×'; }
-[...$('places').children].forEach((b, i) => b.onclick = () => { if (look.pal !== SNOW) look.pal = PLACES[i][2]; showLook(); const [, p, , n] = PLACES[i]; if (n) copy = { x: p.x, y: p.y, ...measure([p.x, p.y], n, F) }; if (n && look.pal === SNOW) turnTo(uprightOf(copy), .8); flyTo(PLACES[i][1]); if (phone) setPanel(false); });
+[...$('places').children].forEach((b, i) => b.onclick = () => { if (look.pal !== SNOW) look.pal = PLACES[i][2]; showLook(); const [, p, , n] = PLACES[i]; if (n) copy = { x: p.x, y: p.y, ...measure([p.x, p.y], n) }; if (n && look.pal === SNOW) turnTo(uprightOf(copy), .8); flyTo(PLACES[i][1]); if (phone) setPanel(false); });
 
 /* ---------- Saving and sharing ---------- */
 const pack = v => { const d = Math.max(6, Math.ceil((HOME.r - v.r) * Math.log10(2)) + 5); return `${text(v.x, Math.min(d, 316))} ${text(v.y, Math.min(d, 316))} ${v.r.toFixed(3)}`; };
@@ -1233,7 +1303,7 @@ $('save').onclick = () => {
   present(); const c = document.createElement('canvas'); c.width = 300; c.height = 200; const s = Math.max(300 / W, 200 / H), w = W * s, h = H * s; c.getContext('2d').drawImage(cv, (300 - w) / 2, (200 - h) / 2, w, h);
   views.unshift({ at: pack(view), look: { ...look }, copy: copy && { x: text(copy.x, 316), y: text(copy.y, 316), s: copy.s, a: copy.a, fit: copy.fit }, img: c.toDataURL('image/jpeg', .8) }); views.splice(24); note(store() ? 'View saved on this device.' : 'This browser blocks storage, so the view lasts until you close the page.'); showSaved();
 };
-$('copy').onclick = async () => { const s = pack(view); try { await navigator.clipboard.writeText(s); note('Location copied.'); } catch { $('goto').value = s; $('goto').select(); note('Copy the selected text in the location box.'); } };
+$('copy').onclick = async () => { $('goto').value = pack(view); note(await copyFrom($('goto')) ? 'Location copied.' : 'Copy the selected text in the location box.'); };
 $('goform').onsubmit = e => { e.preventDefault(); const p = unpack($('goto').value); if (!p) { note('That is not a location. Paste the three numbers from Copy location.'); return; } flyTo(p); if (phone) setPanel(false); };
 
 // Opening a shared link: put on its look, float in to the place, then the greeting and fireworks.

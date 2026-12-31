@@ -66,7 +66,8 @@ float disc(vec2 p, vec2 c, float r, float w){ return 1.-smoothstep(r-w, r+w, len
 float slab(vec2 p, vec2 a, vec2 b, float w){ vec2 d = max(a-p, p-b); return 1.-smoothstep(-w, w, max(d.x,d.y)); }
 vec2 times(vec2 a, vec2 b){ return vec2(a.x*b.x-a.y*b.y, a.x*b.y+a.y*b.x); }
 // Copies are slightly bent. This straightens one, so that its hands land where the whole set has them.
-vec2 straighten(vec2 u){ return dot(u,u) > 5. ? u : u + times(times(u, u+vec2(1,0)), uFit.xy + times(uFit.zw, u)); }
+// Far from the copy the bend means nothing, and could fold a second snowman into the picture: no clothes there.
+vec2 straighten(vec2 u){ vec2 by = times(times(u, u+vec2(1,0)), uFit.xy + times(uFit.zw, u)); return dot(by,by) > .12 ? vec2(9) : u + by; }
 // Only the ball, head, hat and hands wear anything. Other copies nearby stay plain snow.
 vec3 snowman(vec2 p, float w, float slack){
   vec2 k = p/(1.+slack), u = vec2(k.x-.25, k.y); float q2 = dot(u,u), g = abs(p.y);
