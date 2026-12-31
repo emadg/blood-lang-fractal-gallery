@@ -59,12 +59,16 @@ void main(){ uvec4 s = texelFetch(uS, ivec2(uGrid.x>0. ? gl_FragCoord.xy*uGrid :
 const COLOUR = HEAD + `
 uniform usampler2DArray uR; uniform sampler2D uP; uniform int uCount; uniform ivec2 uLim;
 uniform float uLo, uHi, uBands, uShift, uRelief; uniform vec3 uInk; out vec4 o;
-uniform float uSnow, uTurn; uniform vec2 uSize, uAt, uPer;
+uniform float uSnow, uTurn, uSlack; uniform vec2 uSize, uAt, uPer;
 // The snowman: p is a position in the whole set, or in a tiny copy, measured from its centre.
 // Turned clockwise, the main body is the big ball, the disc at -1 the head, the bulb above it the hat.
 float disc(vec2 p, vec2 c, float r, float w){ return 1.-smoothstep(r-w, r+w, length(p-c)); }
 float slab(vec2 p, vec2 a, vec2 b, float w){ vec2 d = max(a-p, p-b); return 1.-smoothstep(-w, w, max(d.x,d.y)); }
-vec3 snowman(vec2 p, float w){
+// Only the ball, head, hat and hands wear anything. Other copies nearby stay plain snow.
+vec3 snowman(vec2 p, float w, float slack){
+  vec2 k = p/(1.+slack), u = vec2(k.x-.25, k.y); float q2 = dot(u,u), g = abs(p.y);
+  bool part = q2*(q2+u.x) < .25*u.y*u.y + slack*.02 || length(p-vec2(-1,0)) < .2502+slack*.4 || length(p-vec2(-1.3107,0)) < .06+slack*.4 || length(vec2(p.x+.1226,g-.7449)) < .096+slack*.4;
+  if (!part) return vec3(.95,.98,1.);
   bool head = p.x < -.75; vec2 q = head ? (p-vec2(-1,0))/.25 : (p-vec2(-.2,0))/.62;
   float lit = clamp(.62 - .3*q.x - .28*q.y - .3*dot(q,q)*max(0.,.35+q.x+q.y), 0., 1.);
   vec3 c = mix(vec3(.55,.72,.9), vec3(1.), smoothstep(.0,.62,lit));
@@ -88,7 +92,7 @@ void main(){
   for (int l=0; l<uCount; l++) {
     float v = mu(p,l); vec3 c = uInk;
     if (uSnow>0. && v<0. && v>-1.5) { vec2 s = (gl_FragCoord.xy-.5*uSize)*2./min(uSize.x,uSize.y); if (uTurn>0.) s = vec2(-s.y,s.x);
-      c = snowman(uAt+vec2(s.x*uPer.x-s.y*uPer.y, s.x*uPer.y+s.y*uPer.x), max(length(uPer)*1.5/min(uSize.x,uSize.y), 1e-6)); }
+      c = snowman(uAt+vec2(s.x*uPer.x-s.y*uPer.y, s.x*uPer.y+s.y*uPer.x), max(length(uPer)*1.5/min(uSize.x,uSize.y), 1e-6), uSlack); }
     if (v < -1.5) { a = 0.; c = vec3(0); }
     else if (v >= 0.) {
       float x = (v-uLo)/max(uHi-uLo,.5);

@@ -24,6 +24,7 @@ const orbit = (x, y, n, max) => {
 };
 
 /* ---------- State ---------- */
+const PERF = /[?&]perf/.test(location.search), log = (what, ms, more) => { if (PERF) (window.perf = window.perf || []).push([what, Math.round(ms), more]); };
 const PALETTES = [
   ['Classic', '#071033', '#000764 #206bcb #edffff #ffaa00 #3a0f05'],
   ['Reef', '#03181d', '#00313b #00a6a6 #f3ffd9 #ff7a59 #7b1e4b'],
@@ -97,18 +98,21 @@ const setPalette = () => {
 let refs = [];
 const offset = (v, r) => { const e = Math.floor(v.r); return [num(v.x - r.x, e), num(v.y - r.y, e)]; };
 const makeRef = (x, y, r, iters) => {
+  const t0 = performance.now();
   const n = Math.min(34, Math.max(4, Math.ceil((90 - r) / 32) + 1));
   const d = orbit(x, y, n, iters + 2), len = d.length / 4, h = Math.ceil(len / 2048), t = tex(gl.TEXTURE_2D, gl.NEAREST);
   const full = new Float32Array(2048 * h * 4); full.set(d);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 2048, h, 0, gl.RGBA, gl.FLOAT, full);
   const ref = { x, y, r, bits: 32 * (n - 1), end: len - 1, cap: len < iters + 2 ? Infinity : iters, t };
-  refs.unshift(ref); for (const old of refs.splice(4)) if (!(job && job.ref === old)) gl.deleteTexture(old.t);
+  log('orbit', performance.now() - t0, len + ' points'); refs.unshift(ref); for (const old of refs.splice(4)) if (!(job && job.ref === old)) gl.deleteTexture(old.t);
   return ref;
 };
 const refFor = (v, iters) => refs.find(r => { if (r.bits < 60 - v.r || r.cap < iters) return false; const [a, b] = offset(v, r); return Math.hypot(a, b) < 5; })
   || makeRef(v.x, v.y, v.r - 40, Math.ceil(iters * 1.4));
 
 /* ---------- Drawing jobs: a quick coarse one while moving, then full detail ---------- */
+const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'), queries = []; let spare = [];
+const BUDGET = 9;                           // milliseconds of iterating per frame
 let job = null, shown = null, rate = 4e7, lo = 0, hi = 60, loT = 0, hiT = 60, first = true, dirty = true;
 const JIT = [[0, 0], [.5, .25], [-.25, .5], [.25, -.5]];
 const start = coarse => {
@@ -127,33 +131,39 @@ const colour = (j, count) => {
   gl.useProgram(pCol.p); const u = pCol.u; bind(0, j.slot.res, gl.TEXTURE_2D_ARRAY); bind(1, palTex); gl.uniform1i(u.uR, 0); gl.uniform1i(u.uP, 1); gl.uniform1i(u.uCount, count); gl.uniform2i(u.uLim, j.w - 1, j.h - 1);
   gl.uniform1f(u.uLo, lo); gl.uniform1f(u.uHi, hi); gl.uniform1f(u.uBands, 2 ** look.bands * .5); gl.uniform1f(u.uShift, look.shift); gl.uniform1f(u.uRelief, look.relief);
   gl.uniform3f(u.uInk, ...rgb(PALETTES[look.pal][1]).map(c => c / 255)); 
-  const snow = look.pal === SNOW, b = snow ? bodyAt(j.v) : [0, 0, 0, 0]; gl.uniform1f(u.uSnow, snow ? 1 : 0); gl.uniform1f(u.uTurn, j.v.turn ? 1 : 0); gl.uniform2f(u.uSize, j.w, j.h); gl.uniform2f(u.uAt, b[0], b[1]); gl.uniform2f(u.uPer, b[2], b[3]);
+  const snow = look.pal === SNOW, b = snow ? bodyAt(j.v) : [0, 0, 0, 0, 0]; gl.uniform1f(u.uSlack, b[4]); gl.uniform1f(u.uSnow, snow ? 1 : 0); gl.uniform1f(u.uTurn, j.v.turn ? 1 : 0); gl.uniform2f(u.uSize, j.w, j.h); gl.uniform2f(u.uAt, b[0], b[1]); gl.uniform2f(u.uPer, b[2], b[3]);
   draw(j.slot.img.f, j.w, j.h);
 };
 // Which snowman to dress: the whole set, or the tiny copy we last flew to. s is log2 of its size, a its tilt.
 const WHOLE = { x: 0n, y: 0n, s: 0, a: 0 }; let copy = null;
 const bodyAt = v => {
-  const near = c => { const e = Math.floor(v.r); return v.r < c.s + 4 && Math.hypot(num(v.x - c.x, e), num(v.y - c.y, e)) < 2 ** Math.max(3, c.s - v.r + 2.5); };
+  const near = c => { const e = Math.floor(v.r); return v.r < Math.min(c.s + 7, -1.5) && Math.hypot(num(v.x - c.x, e), num(v.y - c.y, e)) < 2 ** Math.max(3, c.s - v.r + 2.5); };
   const c = copy && near(copy) ? copy : WHOLE, e = Math.floor(c.s), k = 2 ** (c.s - e), dx = num(v.x - c.x, e) / k, dy = num(v.y - c.y, e) / k, co = Math.cos(-c.a), si = Math.sin(-c.a), m = 2 ** (v.r - c.s);
-  return [dx * co - dy * si, dx * si + dy * co, m * co, m * si];
+  return [dx * co - dy * si, dx * si + dy * co, m * co, m * si, c === WHOLE ? 0 : .06];
 };
 const work = dt => {
   const j = job, px = j.w * j.h, e = Math.floor(j.v.r), [ox, oy] = offset(j.v, j.ref), jit = JIT[j.layer];
-  if (dt < 200) rate = Math.min(4e10, Math.max(2e6, rate * (dt > 34 ? .7 : dt < 21 ? 1.3 : 1)));
+  if (timer) {
+    const off = gl.getParameter(timer.GPU_DISJOINT_EXT);
+    while (queries.length && gl.getQueryParameter(queries[0].q, gl.QUERY_RESULT_AVAILABLE)) { const { q, full } = queries.shift(), ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; spare.push(q); if (!off && ms > 0 && (full || ms > BUDGET)) rate = Math.min(2e12, Math.max(2e6, rate * Math.max(.3, Math.min(1.8, BUDGET / ms)))); }
+    if (queries.length > 2) return;           // the GPU is behind, so let it catch up
+  } else if (dt < 200) rate = Math.min(4e10, Math.max(2e6, rate * (dt > 34 ? .7 : dt < 21 ? 1.3 : 1)));
   // Most pixels finish early, so the same time buys more steps as the job goes on.
-  const steps = Math.max(8, Math.min(4000, Math.round(rate / px)));
+  const steps = Math.max(8, Math.min(timer ? 30000 : 4000, Math.round(rate / px)));
   let todo = Math.min(steps, j.iters - j.n);
   gl.useProgram(pStep.p); const u = pStep.u; gl.uniform1i(u.uS, 0); gl.uniform1i(u.uO, 1); bind(1, j.ref.t);
   gl.uniform2f(u.uSize, j.w, j.h); gl.uniform2f(u.uJit, ...jit); gl.uniform2f(u.uOff, ox, oy); gl.uniform1f(u.uM, 2 ** (j.v.r - e)); gl.uniform1f(u.uTurn, j.v.turn ? 1 : 0); gl.uniform1i(u.uE, e); gl.uniform1i(u.uEnd, j.ref.end);
+  let q = null; if (timer) { q = spare.pop() || gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, q); queries.push({ q, full: todo === steps }); }
   while (todo > 0) { const s = Math.min(todo, 500); gl.uniform1i(u.uN, j.n); gl.uniform1i(u.uSteps, s); bind(0, state[0].t); draw(state[1].f, j.w, j.h); state.reverse(); j.n += s; todo -= s; }
+  if (q) gl.endQuery(timer.TIME_ELAPSED_EXT);
   let end = j.n >= j.iters, now = performance.now(), s = null;
   if (!end && j.n >= j.stop) end = true;
   if (!end && j.stop === Infinity && now - j.probe > 120) { j.probe = now; s = sample(j); if (!s.open) j.stop = j.n * 1.25 + 100; }
   if (s && s.mu.length > 200 && first) levels(s, true);
   if (!end) { if (!j.layer && !j.coarse) { keep(j, -2); colour(j, 1); j.live = true; } dirty = true; return; }
   if (!j.layer) {
-    s = sample(j); let late = 0; for (let i = s.mu.length - 1; i >= 0 && s.mu[i] > j.iters * .5; i--) late++;
-    if (!j.coarse && late > 3 && s.open && j.iters < LIMIT) {
+    s = sample(j); let late = 0; for (let i = s.mu.length - 1; i >= 0 && s.mu[i] > j.iters * .6; i--) late++;
+    if (!j.coarse && late > 11 && s.open && j.iters < LIMIT) {
       boost *= 2; j.iters = Math.min(LIMIT, j.iters * 2); if (j.ref.cap < j.iters) j.ref = makeRef(j.ref.x, j.ref.y, j.ref.r, Math.ceil(j.iters * 1.4));
       dirty = true; return;
     }
@@ -161,6 +171,7 @@ const work = dt => {
   }
   keep(j, -1);
   if (!j.layer) { levels(s, first); shown = j; j.live = false; }
+  log(j.coarse ? 'coarse' : 'layer' + j.layer, performance.now() - j.born, j.iters + ' iters'); j.born = performance.now();
   j.layer++; j.n = 0; j.stop = Infinity; dirty = true; colour(j, j.layer);
   if (j.coarse || j.layer === LAYERS) job = null;
 };
@@ -183,7 +194,8 @@ const field = P => {                        // complex arithmetic with P fractio
 };
 // Size and tilt of the copy with centre c and period n: first an estimate from the orbit, then exactly,
 // as the distance from its body's centre to its head's centre (period 2n), which is 1 in the whole set.
-const measure = (c, n, P) => {
+const measure = (...a) => { const t0 = performance.now(), r = sizeOf(...a); log('measure', performance.now() - t0, a[1]); return r; };
+const sizeOf = (c, n, P) => {
   const { mul, polar, lg, div, step, one } = field(P); let z = [0n, 0n], l = [one, 0n], sum = [one, 0n];
   for (let i = 1; i < n; i++) { z = step(z, l, c)[0]; l = mul(l, z); l = [2n * l[0], 2n * l[1]]; const w = div([one, 0n], l); if (w) sum = [sum[0] + w[0], sum[1] + w[1]]; }
   const est = div([one, 0n], mul(sum, mul(l, l))); if (!est) return { s: -1e5, a: 0 }; const rough = polar(est);
@@ -264,7 +276,7 @@ const frame = now => {
   }
   if (Math.abs(lo - loT) + Math.abs(hi - hiT) > .01 * (hiT - loT)) { const k = 1 - Math.exp(-sec * 7); lo += (loT - lo) * k; hi += (hiT - hi) * k; recolour = true; }
   if (look.cycle) { look.shift = (look.shift + sec * .04) % 1; $('shift').value = look.shift; recolour = true; }
-  const busy = now - changed < 160;
+  const busy = now - changed < 100;
   if (job && job.version !== version && (!job.coarse || now - job.born > 900 || Math.abs(job.v.r - view.r) > 3)) job = null;
   if (!job && !(shown && shown.version === version && (!shown.coarse || busy))) start(busy || (!shown));
   if (job) work(dt);
