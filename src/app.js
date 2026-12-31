@@ -449,6 +449,9 @@ $('goform').onsubmit = e => { e.preventDefault(); const p = unpack($('goto').val
 
 // Opening a shared link: put on its look, float in to the place, then the greeting and fireworks.
 let party = null;
+// Short links to cards worth posting: the address ends in #2027 instead of the whole card.
+const CARDS = { '#2027': '#s=nD6t-pAbMRKTZd9lvwW060sTQXqtG5bfxEy-i0i7szz_JQfxOkyytoG-nA4ld3zEHGrJjYKNsLz8-l8RPA9-tiY5VFcNbPYVe8u1aThFNMdCVBef4lcGttBYVP2ucFhsKvYtlXS2-XDpO-42-w2iFC97NzGZVm6BBQec3GrwzA' };
+const cardIn = hash => CARDS[hash] || (hash.startsWith('#s=') ? hash : '');
 const openLink = async hash => {
   const got = await decodeShare(hash); if (!got) { note('This share link is damaged, so it could not be opened.'); return false; }
   const { look: l, copy: c } = got.state; let { x, y, r } = got.state;
@@ -472,7 +475,7 @@ $('share').onclick = () => openShare({
   getState: ({ upright }) => ({ ...view, look: { ...look, a: upright ? uprightOf(dressed()) : look.a }, copy }),
   onOpen: openLink,
 });
-addEventListener('hashchange', () => { if (location.hash.startsWith('#s=')) openLink(location.hash); });
+addEventListener('hashchange', () => { const card = cardIn(location.hash); if (card) openLink(card); });
 
 // Once per device, a phone held upright is told that sideways shows more. Turning it takes the tip away.
 const suggestTurn = () => {
@@ -490,7 +493,7 @@ const boot = async saved => {
   const p = saved && saved.at && unpack(saved.at); if (p) { Object.assign(view, p); Object.assign(look, saved.look); }
   else if (location.hash === '#snowman' || location.hostname.startsWith('snowman.')) { look.pal = SNOW; look.a = 90; Object.assign(view, STANDING); }
   setPanel(!phone); showLook(); showSaved(); resize(); new ResizeObserver(resize).observe(cv); requestAnimationFrame(frame);
-  if (!p && location.hash.startsWith('#s=')) openLink(location.hash);
+  if (!p && cardIn(location.hash)) openLink(cardIn(location.hash));
   else suggestTurn();
 };
 const begin = d => boot(d).catch(e => { $('fail').textContent = 'The explorer could not start: ' + e.message; $('fail').hidden = false; });
