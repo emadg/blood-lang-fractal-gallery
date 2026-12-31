@@ -192,7 +192,14 @@ const dressNearby = () => {                 // uses the sample just read back
 };
 // Snowmen found: each tiny one counts once, on this device. A snowman is known by its place, to a quarter of its size.
 let met = new Set(); try { met = new Set(JSON.parse(localStorage.getItem('snowmen')) || []); } catch { }
-const tally = () => { $('found').hidden = look.pal !== SNOW; $('found').textContent = met.size ? `⛄ Snowmen found: ${met.size.toLocaleString('en')}` : '⛄ How many snowmen can you find? Press Dive.'; };
+const SITE = 'https://snowman.emadgohari.com/';
+const tally = () => {                       // the count, and links that post it
+  const n = met.size, many = n.toLocaleString('en'), snowy = look.pal === SNOW; $('found').hidden = !snowy; $('brag').hidden = !snowy || !n;
+  $('found').textContent = n ? `⛄ Snowmen found: ${many}` : '⛄ How many snowmen can you find? Press Dive.'; if (!n) return;
+  const say = `I found ${n === 1 ? 'a snowman' : many + ' snowmen'} hiding in the Mandelbrot set ⛄ How many can you find?`, both = encodeURIComponent(say + ' ' + SITE), site = encodeURIComponent(SITE);
+  $('to-x').href = `https://x.com/intent/post?text=${encodeURIComponent(say)}&url=${site}`; $('to-bluesky').href = 'https://bsky.app/intent/compose?text=' + both;
+  $('to-whatsapp').href = 'https://wa.me/?text=' + both; $('to-facebook').href = 'https://www.facebook.com/sharer/sharer.php?u=' + site;
+};
 const count = clicked => {                  // true if it is a new one
   const c = dressed(); if (c === WHOLE || (!clicked && view.r > c.s + 4)) return false;
   const cut = BigInt(F + Math.round(c.s) - 2), at = [c.x, c.y].map(v => (v + (1n << cut - 1n) >> cut).toString(36)).join(), had = met.size;
