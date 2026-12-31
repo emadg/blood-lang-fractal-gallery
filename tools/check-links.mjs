@@ -11,6 +11,10 @@ for (const r of [.8, -5.2, -80.33, -500, -1000]) test('place survives at 2^' + r
   for (const [a, b] of [[g.state.x, s.x], [g.state.y, s.y], [g.state.copy.x, s.copy.x], [g.state.copy.y, s.copy.y]]) assert.ok(gap(a, b, r) < 2e-4, 'off by ' + gap(a, b, r));
   assert.ok(Math.abs(g.state.r - r) < 2e-4 && Math.abs(g.state.copy.s - s.copy.s) < 2e-4); assert.ok(Math.abs(g.state.look.a - 114.3) < .01); assert.ok(Math.abs(Math.sin(g.state.copy.a - s.copy.a)) < 1e-3);
 });
+test('the fit of the outfit survives', async () => {
+  const s = at(-9); s.copy.fit = [.12, -.03, .4, -1.7]; const g = await decodeShare(await encodeShare({ state: s, message: 'hi' }));
+  g.state.copy.fit.forEach((v, i) => assert.ok(Math.abs(v - s.copy.fit[i]) < 1e-4)); assert.equal(g.message, 'hi');
+});
 test('message is cleaned, capped and not readable', async () => {
   const s = at(-9), go = async message => (await decodeShare(await encodeShare({ state: s, message }))).message;
   assert.equal(await go('a' + '🎉'.repeat(300)), 'a' + '🎉'.repeat(199)); assert.equal(await go(' \u202Ehi\u0007 \n'), 'hi'); assert.equal(await go(undefined), '');

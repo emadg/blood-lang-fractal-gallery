@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eYxPMI4Hc5pjL26p2Ql4TXt7fJYmY2Zu7HthlcMjnyo=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-u88wBJrHDvDBTGsbFrGof3GtPwv1nhissv2duZuA0JM=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mandelbrot explorer</title>
@@ -327,11 +327,14 @@ void main(){ uvec4 s = texelFetch(uS, ivec2(uGrid.x>0. ? gl_FragCoord.xy*uGrid :
 const COLOUR = HEAD + `
 uniform usampler2DArray uR; uniform sampler2D uP; uniform int uCount; uniform ivec2 uLim;
 uniform float uLo, uHi, uBands, uShift, uRelief; uniform vec3 uInk; out vec4 o;
-uniform float uSnow, uSlack; uniform vec2 uRot, uSize, uAt, uPer;
+uniform float uSnow, uSlack; uniform vec2 uRot, uSize, uAt, uPer; uniform vec4 uFit;
 // The snowman: p is a position in the whole set, or in a tiny copy, measured from its centre.
 // Turned clockwise, the main body is the big ball, the disc at -1 the head, the bulb above it the hat.
 float disc(vec2 p, vec2 c, float r, float w){ return 1.-smoothstep(r-w, r+w, length(p-c)); }
 float slab(vec2 p, vec2 a, vec2 b, float w){ vec2 d = max(a-p, p-b); return 1.-smoothstep(-w, w, max(d.x,d.y)); }
+vec2 times(vec2 a, vec2 b){ return vec2(a.x*b.x-a.y*b.y, a.x*b.y+a.y*b.x); }
+// Copies are slightly bent. This straightens one, so that its hands land where the whole set has them.
+vec2 straighten(vec2 u){ return dot(u,u) > 5. ? u : u + times(times(u, u+vec2(1,0)), uFit.xy + times(uFit.zw, u)); }
 // Only the ball, head, hat and hands wear anything. Other copies nearby stay plain snow.
 vec3 snowman(vec2 p, float w, float slack){
   vec2 k = p/(1.+slack), u = vec2(k.x-.25, k.y); float q2 = dot(u,u), g = abs(p.y);
@@ -351,7 +354,8 @@ vec3 snowman(vec2 p, float w, float slack){
   c = mix(c, vec3(1.,.48,.1)*(.9+.1*step(.5,fract(n*5.))), (1.-smoothstep(h-w,h+w,abs(p.x+1.03+.012*n)))*step(-.018,p.y)*step(p.y,.132));
   c = mix(c, coal*1.4, 1.-smoothstep(-1.25-w,-1.25+w,p.x));
   c = mix(c, red, slab(p, vec2(-1.285,-1), vec2(-1.262,1), w));
-  c = mix(c, red*knit, disc(vec2(p.x,m), vec2(-.1226,.7449), .112, w));
+  vec2 o = vec2(p.x-.25, p.y); float o2 = dot(o,o);          // mittens fill the side balls and stop at the body
+  if (o2*(o2+o.x) >= .25*o.y*o.y) c = mix(c, red*knit, disc(vec2(p.x,m), vec2(-.1226,.7449), .112+slack*.4, w));
   return c;
 }
 float mu(ivec2 p, int l){ return uintBitsToFloat(texelFetch(uR, ivec3(clamp(p,ivec2(0),uLim),l), 0).x); }
@@ -360,7 +364,7 @@ void main(){
   for (int l=0; l<uCount; l++) {
     float v = mu(p,l); vec3 c = uInk;
     if (uSnow>0. && v<0. && v>-1.5) { vec2 s = (gl_FragCoord.xy-.5*uSize)*2./min(uSize.x,uSize.y); s = vec2(s.x*uRot.x-s.y*uRot.y, s.x*uRot.y+s.y*uRot.x);
-      c = snowman(uAt+vec2(s.x*uPer.x-s.y*uPer.y, s.x*uPer.y+s.y*uPer.x), max(length(uPer)*1.5/min(uSize.x,uSize.y), 1e-6), uSlack); }
+      c = snowman(straighten(uAt+times(s, uPer)), max(length(uPer)*1.5/min(uSize.x,uSize.y), 1e-6), uSlack); }
     if (v < -1.5) { a = 0.; c = vec3(0); }
     else if (v >= 0.) {
       float x = (v-uLo)/max(uHi-uLo,.5);
@@ -449,13 +453,13 @@ const placeBytes = r => Math.ceil((Math.max(0, -r) + 16) / 8) + 1;
 const encodeShare = async ({ state, message }) => {
   const { x, y, r, look, copy } = state, out = [], int = (v, n) => putInt(out, BigInt(Math.round(v)), n), turn = a => int((a % 360 + 360) % 360 / 360 * 65536 % 65536, 2);
   const n = placeBytes(Math.round(r * 4096) / 4096), cut = BigInt(F - (n - 1) * 8), at = v => putInt(out, v >> cut, n), rel = v => num(v, Math.floor(r));
-  const dx = copy ? rel(copy.x - x) : 0, dy = copy ? rel(copy.y - y) : 0, near = copy && Math.max(Math.abs(dx), Math.abs(dy)) < 100;
+  const dx = copy ? rel(copy.x - x) : 0, dy = copy ? rel(copy.y - y) : 0, near = copy && Math.max(Math.abs(dx), Math.abs(dy)) < 100, fit = near && copy.fit && copy.fit.every(v => Math.abs(v) < 3.9);
   const words = new TextEncoder().encode(tidy(message)); let body = words, packed = false;
   if (words.length) { const z = await pour(words, new CompressionStream('deflate-raw')); if (z.length < words.length) { body = z; packed = true; } }
-  out.push(2 << 4 | (look.cycle ? 1 : 0) | (near ? 2 : 0) | (packed ? 4 : 0), look.pal);
+  out.push(2 << 4 | (look.cycle ? 1 : 0) | (near ? 2 : 0) | (packed ? 4 : 0) | (fit ? 8 : 0), look.pal);
   for (const k in KNOBS) int((look[k] - KNOBS[k][0]) / (KNOBS[k][1] - KNOBS[k][0]) * 255, 1);
   turn(look.a); int(r * 4096, 3); at(x); at(y);
-  if (near) { int(dx * 65536, 3); int(dy * 65536, 3); int(copy.s * 4096, 3); turn(copy.a * 180 / Math.PI); }
+  if (near) { int(dx * 65536, 3); int(dy * 65536, 3); int(copy.s * 4096, 3); turn(copy.a * 180 / Math.PI); if (fit) for (const v of copy.fit) int(v * 8192, 2); }
   const all = Uint8Array.from([...out, ...body]), key = sumOf(all);
   return '#s=' + btoa(String.fromCharCode(key >> 8, key & 255, ...scramble(all, key))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 };
@@ -473,7 +477,7 @@ const decodeShare = async hash => {
     look.a = uint(2) / 65536 * 360; const r = int(3) / 4096; if (r < DEEPEST || r > 4) return null;
     const n = placeBytes(r), cut = BigInt(F - (n - 1) * 8), at = () => BigInt.asIntN(n * 8, big_(n)) << cut, x = at(), y = at(); if (x > 4n * ONE || x < -4n * ONE || y > 4n * ONE || y < -4n * ONE) return null;
     let copy = null;
-    if (flags & 2) { const e = Math.floor(r), dx = int(3) / 65536, dy = int(3) / 65536, s = int(3) / 4096, a = uint(2) / 65536 * 2 * Math.PI; if (s > 4 || s < DEEPEST - 40) return null; copy = { x: x + big(dx, e), y: y + big(dy, e), s, a }; }
+    if (flags & 2) { const e = Math.floor(r), dx = int(3) / 65536, dy = int(3) / 65536, s = int(3) / 4096, a = uint(2) / 65536 * 2 * Math.PI; if (s > 4 || s < DEEPEST - 40) return null; copy = { x: x + big(dx, e), y: y + big(dy, e), s, a }; if (flags & 8) copy.fit = [int(2), int(2), int(2), int(2)].map(v => v / 8192); }
     let body = b.slice(i); if (flags & 4) body = await pour(body, new DecompressionStream('deflate-raw'));
     return { state: { x, y, r, look, copy }, message: tidy(new TextDecoder('utf-8', { fatal: true }).decode(body)) };
   } catch { return null; }
@@ -937,7 +941,7 @@ const colour = (j, count) => {
   gl.useProgram(pCol.p); const u = pCol.u; bind(0, j.slot.res, gl.TEXTURE_2D_ARRAY); bind(1, palTex); gl.uniform1i(u.uR, 0); gl.uniform1i(u.uP, 1); gl.uniform1i(u.uCount, count); gl.uniform2i(u.uLim, j.w - 1, j.h - 1);
   gl.uniform1f(u.uLo, lo); gl.uniform1f(u.uHi, hi); gl.uniform1f(u.uBands, 2 ** look.bands * .5); gl.uniform1f(u.uShift, look.shift); gl.uniform1f(u.uRelief, look.relief);
   gl.uniform3f(u.uInk, ...rgb(PALETTES[look.pal][1]).map(c => c / 255)); 
-  const snow = look.pal === SNOW, b = snow ? bodyAt(j.v) : [0, 0, 0, 0, 0]; gl.uniform1f(u.uSlack, b[4]); gl.uniform1f(u.uSnow, snow ? 1 : 0); gl.uniform2f(u.uRot, ...rot(j.v.a)); gl.uniform2f(u.uSize, j.w, j.h); gl.uniform2f(u.uAt, b[0], b[1]); gl.uniform2f(u.uPer, b[2], b[3]);
+  const snow = look.pal === SNOW, b = snow ? bodyAt(j.v) : [0, 0, 0, 0, 0, [0, 0, 0, 0]]; gl.uniform4f(u.uFit, ...b[5]); gl.uniform1f(u.uSlack, b[4]); gl.uniform1f(u.uSnow, snow ? 1 : 0); gl.uniform2f(u.uRot, ...rot(j.v.a)); gl.uniform2f(u.uSize, j.w, j.h); gl.uniform2f(u.uAt, b[0], b[1]); gl.uniform2f(u.uPer, b[2], b[3]);
   draw(j.slot.img.f, j.w, j.h);
 };
 // Which snowman to dress: the whole set, or the tiny copy we last flew to. s is log2 of its size, a its tilt.
@@ -945,7 +949,7 @@ const WHOLE = { x: 0n, y: 0n, s: 0, a: 0 }; let copy = null;
 const bodyAt = v => {
   const near = c => { const e = Math.floor(v.r); return v.r < Math.min(c.s + 7, -1.5) && Math.hypot(num(v.x - c.x, e), num(v.y - c.y, e)) < 2 ** Math.max(3, c.s - v.r + 2.5); };
   const c = copy && near(copy) ? copy : WHOLE, e = Math.floor(c.s), k = 2 ** (c.s - e), dx = num(v.x - c.x, e) / k, dy = num(v.y - c.y, e) / k, co = Math.cos(-c.a), si = Math.sin(-c.a), m = 2 ** (v.r - c.s);
-  return [dx * co - dy * si, dx * si + dy * co, m * co, m * si, c === WHOLE ? 0 : .06];
+  return [dx * co - dy * si, dx * si + dy * co, m * co, m * si, c === WHOLE ? 0 : .06, c.fit || [0, 0, 0, 0]];
 };
 const work = dt => {
   const j = job, px = j.w * j.h, e = Math.floor(j.v.r), [ox, oy] = offset(j.v, j.ref), jit = JIT[j.layer];
@@ -997,17 +1001,36 @@ const field = P => {                        // complex arithmetic with P fractio
   const lg = a => { const t = a[0] * a[0] + a[1] * a[1]; return t ? (t.toString(2).length - 2 * P) / 2 : -1e5; };
   const div = (a, b) => { const t = b[0] * b[0] + b[1] * b[1]; if (!t) return null; const u = [a[0] * b[0] + a[1] * b[1], a[1] * b[0] - a[0] * b[1]]; return [(u[0] << B) / t, (u[1] << B) / t]; };
   const step = (z, d, c) => { d = mul(d, z); return [[(z[0] * z[0] - z[1] * z[1] >> B) + c[0], (z[0] * z[1] >> (B - 1n)) + c[1]], [2n * d[0] + one, 2n * d[1]]]; };
-  return { mul, polar, lg, div, step, one };
+  // Must be asked at every step: once a point escapes, its digits double each time, which would freeze the page.
+  const far = one << 40n, gone = z => z[0] > far || z[0] < -far || z[1] > far || z[1] < -far;
+  return { mul, polar, lg, div, step, one, gone };
 };
 // Size and tilt of the copy with centre c and period n: first an estimate from the orbit, then exactly,
 // as the distance from its body's centre to its head's centre (period 2n), which is 1 in the whole set.
+// How the copy is bent: find the true centres of its two hands (period 3n) and return the p and q for which
+// u + u(u+1)(p + qu) moves them to where the whole set has them. Body and head stay put. Deep copies are straight.
+const fitOf = (c, head, n, P, size, until) => {
+  if (size < -60 || n > 500) return undefined;
+  const { mul, lg, div, step } = field(P), arm = [c[0] - head[0], c[1] - head[1]], B = BigInt(P), fix = v => BigInt(Math.round(v * 2 ** 50)) << B >> 50n, cx = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], over = (a, b) => { const t = b[0] ** 2 + b[1] ** 2; return [(a[0] * b[0] + a[1] * b[1]) / t, (a[1] * b[0] - a[0] * b[1]) / t]; };
+  const found = [];
+  for (const y of [.7448617666, -.7448617666]) {
+    const want = [-.1225611669, y], by = mul(arm, want.map(fix)); let h = [c[0] + by[0], c[1] + by[1]], ok = false;
+    for (let t = 0; t < 14 && !ok; t++) { let z = [0n, 0n], d = [0n, 0n]; for (let i = 0; i < 3 * n; i++) { [z, d] = step(z, d, h); if (lg(z) > 6 || !(i & 63) && performance.now() > until) return undefined; } const v = div(z, d); if (!v) return undefined; h = [h[0] - v[0], h[1] - v[1]]; ok = lg(v) < size - 24; }
+    const u = ok && div([h[0] - c[0], h[1] - c[1]], arm); if (!u) return undefined;
+    const at = u.map(v => Number(v * (1n << 50n) >> B) / 2 ** 50); if (Math.hypot(at[0] - want[0], at[1] - want[1]) > .3) return undefined;
+    found.push([at, over([want[0] - at[0], want[1] - at[1]], cx(at, [at[0] + 1, at[1]]))]);
+  }
+  const [[u, g], [v, k]] = found, q = over([g[0] - k[0], g[1] - k[1]], [u[0] - v[0], u[1] - v[1]]), qu = cx(q, u);
+  return [g[0] - qu[0], g[1] - qu[1], ...q];
+};
 const measure = (...a) => { const t0 = performance.now(), r = sizeOf(...a); log('measure', performance.now() - t0, a[1]); return r; };
-const sizeOf = (c, n, P) => {
-  const { mul, polar, lg, div, step, one } = field(P); let z = [0n, 0n], l = [one, 0n], sum = [one, 0n];
-  for (let i = 1; i < n; i++) { z = step(z, l, c)[0]; l = mul(l, z); l = [2n * l[0], 2n * l[1]]; const w = div([one, 0n], l); if (w) sum = [sum[0] + w[0], sum[1] + w[1]]; }
-  const est = div([one, 0n], mul(sum, mul(l, l))); if (!est) return { s: -1e5, a: 0 }; const rough = polar(est);
+const sizeOf = (c, n, P, until = Infinity, least = -1e4) => {   // gives s = -1e5 when the copy is smaller than 2^least
+  const none = { s: -1e5, a: 0 }, late = i => !(i & 63) && performance.now() > until;
+  const { mul, polar, lg, div, step, one, gone } = field(P); let z = [0n, 0n], l = [one, 0n], sum = [one, 0n];
+  for (let i = 1; i < n; i++) { z = step(z, l, c)[0]; if (gone(z)) return none; l = mul(l, z); l = [2n * l[0], 2n * l[1]]; const w = div([one, 0n], l); if (w) sum = [sum[0] + w[0], sum[1] + w[1]]; if (!(i & 15) && lg(l) > P || late(i)) return none; }
+  const est = div([one, 0n], mul(sum, mul(l, l))); if (!est) return none; const rough = polar(est); if (rough[0] < least) return none;
   let h = [c[0] - est[0], c[1] - est[1]];
-  for (let t = 0; t < 12; t++) { let d = [0n, 0n]; z = [0n, 0n]; for (let i = 0; i < 2 * n; i++) { [z, d] = step(z, d, h); if (lg(z) > 6) return { s: rough[0], a: rough[1] }; } const v = div(z, d); if (!v) break; h = [h[0] - v[0], h[1] - v[1]]; if (lg(v) < rough[0] - 30) { const e = polar([c[0] - h[0], c[1] - h[1]]); if (Math.abs(e[0] - rough[0]) < 1) return { s: e[0], a: e[1] }; break; } }
+  for (let t = 0; t < 12; t++) { let d = [0n, 0n]; z = [0n, 0n]; for (let i = 0; i < 2 * n; i++) { [z, d] = step(z, d, h); if (lg(z) > 6 || late(i)) return { s: rough[0], a: rough[1] }; } const v = div(z, d); if (!v) break; h = [h[0] - v[0], h[1] - v[1]]; if (lg(v) < rough[0] - 30) { const e = polar([c[0] - h[0], c[1] - h[1]]); if (Math.abs(e[0] - rough[0]) < 1) return { s: e[0], a: e[1], fit: fitOf(c, h, n, P, e[0], until) }; break; } }
   return { s: rough[0], a: rough[1] };
 };
 // Dress the copy the view has stopped at, if it is a new one. Uses the sample just read back.
@@ -1016,12 +1039,12 @@ const dressNearby = () => {
   const j = shown, m = Math.min(j.w, j.h); let at = null, near = 1.2;
   for (let i = 0; i < GRID * GRID; i++) { if (gridF[i * 4] >= 0) continue; const q = [((i % GRID + .5) / GRID - .5) * 2 * j.w / m, ((Math.floor(i / GRID) + .5) / GRID - .5) * 2 * j.h / m], d = Math.hypot(...q); if (d < near) { near = d; at = q; } }
   if (!at) return;
-  const P = Math.min(F, Math.ceil(-view.r * 2.2 + 140)), { lg, div, step } = field(P), cut = b => b >> BigInt(F - P), e = Math.floor(view.r), k = 2 ** (view.r - e), q = toPlane(at), until = performance.now() + 60;
+  const P = Math.min(F, Math.ceil(-view.r * 2.2 + 140)), { lg, div, step, gone } = field(P), cut = b => b >> BigInt(F - P), e = Math.floor(view.r), k = 2 ** (view.r - e), q = toPlane(at), until = performance.now() + 60;
   let c = [cut(view.x + big(q[0] * k, e)), cut(view.y + big(q[1] * k, e))], z = [0n, 0n], d = [0n, 0n], n = 0;
   for (let i = 1; i < 20000; i++) { [z, d] = step(z, d, c); if (lg(z) < lg(d) + view.r - .5) { n = i; break; } if (!(i & 127) && performance.now() > until) return; }
   if (!n) return;
-  for (let t = 0; ; t++) { if (t > 30 || performance.now() > until) return; z = [0n, 0n]; d = [0n, 0n]; for (let i = 0; i < n; i++) [z, d] = step(z, d, c); if (lg(z) > 60) return; const s = div(z, d); if (!s) return; c = [c[0] - s[0], c[1] - s[1]]; if (lg(s) < 12 - P) break; }
-  const got = measure(c, n, P); if (got.s > view.r + 3 || got.s < view.r - 6) return;
+  for (let t = 0; ; t++) { if (t > 30 || performance.now() > until) return; z = [0n, 0n]; d = [0n, 0n]; for (let i = 0; i < n; i++) { [z, d] = step(z, d, c); if (gone(z) || !(i & 63) && performance.now() > until) return; } const s = div(z, d); if (!s) return; c = [c[0] - s[0], c[1] - s[1]]; if (lg(s) < 12 - P) break; }
+  const got = measure(c, n, P, until + 40); if (got.s > view.r + 3 || got.s < view.r - 6) return;
   copy = { x: c[0] << BigInt(F - P), y: c[1] << BigInt(F - P), ...got }; recolour = true;
 };
 const findCopy = () => {
@@ -1031,8 +1054,10 @@ const findCopy = () => {
   if (!spots.length) return null;
   spots.sort((a, b) => b[0] - a[0]); const near = spots.slice(0, Math.max(12, spots.length >> 2)).map(s => [Math.random() + s[2], s[1]]).sort((a, b) => a[0] - b[0]);
   const P = Math.min(F, Math.ceil(Math.max(0, -r0) * 2.6 + 160)), one = 1n << BigInt(P), cutTo = b => b >> BigInt(F - P);
-  const { mul, lg, div, step } = field(P);
+  const { lg, div, step, gone } = field(P);
   const e = Math.floor(r0), k = 2 ** (r0 - e), home = [cutTo(view.x), cutTo(view.y)];
+  // Skip copies over 2^24 (17 million) times smaller than the view. Deep places have none that big, so allow more there.
+  const least = r0 - Math.max(24, -1.2 * r0);
   let best = null;
   for (const [, spot] of near) {
     const q = toPlane(spot);
@@ -1041,9 +1066,9 @@ const findCopy = () => {
     for (let i = 1; i < 20000; i++) { [z, d] = step(z, d, c); const l = lg(z); if (l > 3) break; if (l < lg(d) + r0 - 5) { n = i; break; } if (!(i & 255) && performance.now() > until) break; }
     if (!n) continue;
     let ok = false;
-    for (let t = 0; t < 40 && performance.now() < until; t++) { z = [0n, 0n]; d = [0n, 0n]; for (let i = 0; i < n; i++) { [z, d] = step(z, d, c); } if (lg(z) > 60) break; const s = div(z, d); if (!s) break; c = [c[0] - s[0], c[1] - s[1]]; if (lg(s) < 12 - P) { ok = true; break; } }
+    for (let t = 0; t < 40 && performance.now() < until; t++) { z = [0n, 0n]; d = [0n, 0n]; for (let i = 0; i < n; i++) { [z, d] = step(z, d, c); if (gone(z) || !(i & 63) && performance.now() > until) break; } if (gone(z) || performance.now() > until) break; const s = div(z, d); if (!s) break; c = [c[0] - s[0], c[1] - s[1]]; if (lg(s) < 12 - P) { ok = true; break; } }
     if (!ok || lg([c[0] - home[0], c[1] - home[1]]) > r0 + .5) continue;
-    const got = measure(c, n, P), size = got.s; if (!(size < r0 - 4) || size < 40 - P || size < DEEPEST + 4) continue;
+    const got = measure(c, n, P, until + 100, least), size = got.s; if (!(size < r0 - 4) || size < 40 - P || size < DEEPEST + 4) continue;
     const found = { x: c[0] << BigInt(F - P), y: c[1] << BigInt(F - P), r: size + 1.4, copy: got };
     if (size < r0 - 9) return found; best = best || found;
   }
@@ -1200,13 +1225,13 @@ const showSaved = () => {
   views.forEach((v, i) => {
     const p = unpack(String(v.at)); if (!p) return; const d = document.createElement('div'), b = document.createElement('button'), im = new Image(), x = document.createElement('button');
     im.src = /^data:image\/jpeg/.test(v.img) ? v.img : ''; im.alt = ''; const label = UP10((HOME.r - p.r) * Math.log10(2)); b.append(im, label); b.setAttribute('aria-label', 'Open view at ' + label);
-    b.onclick = () => { Object.assign(look, { a: v.look.turn ? 90 : 0 }, v.look); if (v.copy) copy = { x: parse(v.copy.x), y: parse(v.copy.y), s: v.copy.s, a: v.copy.a }; if (!PALETTES[look.pal]) look.pal = 0; showLook(); flyTo(p); if (phone) setPanel(false); };
+    b.onclick = () => { Object.assign(look, { a: v.look.turn ? 90 : 0 }, v.look); if (v.copy) copy = { x: parse(v.copy.x), y: parse(v.copy.y), s: v.copy.s, a: v.copy.a, fit: v.copy.fit }; if (!PALETTES[look.pal]) look.pal = 0; showLook(); flyTo(p); if (phone) setPanel(false); };
     x.className = 'x'; x.innerHTML = '<i>×</i>'; x.setAttribute('aria-label', 'Delete this view'); x.onclick = () => { views.splice(i, 1); store(); showSaved(); }; d.append(b, x); $('saved').append(d);
   });
 };
 $('save').onclick = () => {
   present(); const c = document.createElement('canvas'); c.width = 300; c.height = 200; const s = Math.max(300 / W, 200 / H), w = W * s, h = H * s; c.getContext('2d').drawImage(cv, (300 - w) / 2, (200 - h) / 2, w, h);
-  views.unshift({ at: pack(view), look: { ...look }, copy: copy && { x: text(copy.x, 316), y: text(copy.y, 316), s: copy.s, a: copy.a }, img: c.toDataURL('image/jpeg', .8) }); views.splice(24); note(store() ? 'View saved on this device.' : 'This browser blocks storage, so the view lasts until you close the page.'); showSaved();
+  views.unshift({ at: pack(view), look: { ...look }, copy: copy && { x: text(copy.x, 316), y: text(copy.y, 316), s: copy.s, a: copy.a, fit: copy.fit }, img: c.toDataURL('image/jpeg', .8) }); views.splice(24); note(store() ? 'View saved on this device.' : 'This browser blocks storage, so the view lasts until you close the page.'); showSaved();
 };
 $('copy').onclick = async () => { const s = pack(view); try { await navigator.clipboard.writeText(s); note('Location copied.'); } catch { $('goto').value = s; $('goto').select(); note('Copy the selected text in the location box.'); } };
 $('goform').onsubmit = e => { e.preventDefault(); const p = unpack($('goto').value); if (!p) { note('That is not a location. Paste the three numbers from Copy location.'); return; } flyTo(p); if (phone) setPanel(false); };

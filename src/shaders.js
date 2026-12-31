@@ -59,11 +59,14 @@ void main(){ uvec4 s = texelFetch(uS, ivec2(uGrid.x>0. ? gl_FragCoord.xy*uGrid :
 const COLOUR = HEAD + `
 uniform usampler2DArray uR; uniform sampler2D uP; uniform int uCount; uniform ivec2 uLim;
 uniform float uLo, uHi, uBands, uShift, uRelief; uniform vec3 uInk; out vec4 o;
-uniform float uSnow, uSlack; uniform vec2 uRot, uSize, uAt, uPer;
+uniform float uSnow, uSlack; uniform vec2 uRot, uSize, uAt, uPer; uniform vec4 uFit;
 // The snowman: p is a position in the whole set, or in a tiny copy, measured from its centre.
 // Turned clockwise, the main body is the big ball, the disc at -1 the head, the bulb above it the hat.
 float disc(vec2 p, vec2 c, float r, float w){ return 1.-smoothstep(r-w, r+w, length(p-c)); }
 float slab(vec2 p, vec2 a, vec2 b, float w){ vec2 d = max(a-p, p-b); return 1.-smoothstep(-w, w, max(d.x,d.y)); }
+vec2 times(vec2 a, vec2 b){ return vec2(a.x*b.x-a.y*b.y, a.x*b.y+a.y*b.x); }
+// Copies are slightly bent. This straightens one, so that its hands land where the whole set has them.
+vec2 straighten(vec2 u){ return dot(u,u) > 5. ? u : u + times(times(u, u+vec2(1,0)), uFit.xy + times(uFit.zw, u)); }
 // Only the ball, head, hat and hands wear anything. Other copies nearby stay plain snow.
 vec3 snowman(vec2 p, float w, float slack){
   vec2 k = p/(1.+slack), u = vec2(k.x-.25, k.y); float q2 = dot(u,u), g = abs(p.y);
@@ -83,7 +86,8 @@ vec3 snowman(vec2 p, float w, float slack){
   c = mix(c, vec3(1.,.48,.1)*(.9+.1*step(.5,fract(n*5.))), (1.-smoothstep(h-w,h+w,abs(p.x+1.03+.012*n)))*step(-.018,p.y)*step(p.y,.132));
   c = mix(c, coal*1.4, 1.-smoothstep(-1.25-w,-1.25+w,p.x));
   c = mix(c, red, slab(p, vec2(-1.285,-1), vec2(-1.262,1), w));
-  c = mix(c, red*knit, disc(vec2(p.x,m), vec2(-.1226,.7449), .112, w));
+  vec2 o = vec2(p.x-.25, p.y); float o2 = dot(o,o);          // mittens fill the side balls and stop at the body
+  if (o2*(o2+o.x) >= .25*o.y*o.y) c = mix(c, red*knit, disc(vec2(p.x,m), vec2(-.1226,.7449), .112+slack*.4, w));
   return c;
 }
 float mu(ivec2 p, int l){ return uintBitsToFloat(texelFetch(uR, ivec3(clamp(p,ivec2(0),uLim),l), 0).x); }
@@ -92,7 +96,7 @@ void main(){
   for (int l=0; l<uCount; l++) {
     float v = mu(p,l); vec3 c = uInk;
     if (uSnow>0. && v<0. && v>-1.5) { vec2 s = (gl_FragCoord.xy-.5*uSize)*2./min(uSize.x,uSize.y); s = vec2(s.x*uRot.x-s.y*uRot.y, s.x*uRot.y+s.y*uRot.x);
-      c = snowman(uAt+vec2(s.x*uPer.x-s.y*uPer.y, s.x*uPer.y+s.y*uPer.x), max(length(uPer)*1.5/min(uSize.x,uSize.y), 1e-6), uSlack); }
+      c = snowman(straighten(uAt+times(s, uPer)), max(length(uPer)*1.5/min(uSize.x,uSize.y), 1e-6), uSlack); }
     if (v < -1.5) { a = 0.; c = vec3(0); }
     else if (v >= 0.) {
       float x = (v-uLo)/max(uHi-uLo,.5);
