@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mandelbrot explorer</title>
 <meta name="claude:search" content="An interactive, colourful Mandelbrot set that fills the screen. Drag to move and scroll or pinch to zoom, from the whole set down past a trillion trillion times magnification and back up. Has eight colour palettes and a Snowman theme that turns the set upright, dresses it as a snowman and lets snow fall, guided places such as Seahorse Valley and tiny hidden copies of the set, automatic dives and saved views. A deep-zoom fractal viewer.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=Oleo+Script&family=Oleo+Script+Swash+Caps:wght@700&display=swap">
 <style>
 :root{--deep:#06282d;--pool:#0d3c42;--line:#2b6167;--chalk:#f6f1e3;--mist:#a9c9c6;--coral:#ff6f61}
 *{box-sizing:border-box;min-width:0}
@@ -124,6 +124,8 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
 .share .share-warn:empty { display: none; }
 .share textarea[aria-invalid=true] { border-color: var(--coral); }
 .share button:disabled { opacity: .45; cursor: not-allowed; }
+.share .share-emojis { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 4px; }
+.share .share-emojis button { padding: 0; font-size: 20px; }
 @property --night { syntax: '<number>'; inherits: false; initial-value: 0; }
 .party-sky {
   position: absolute;
@@ -151,18 +153,25 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
   /* leaves room for the title box and the controls button on mid-sized screens */
   width: min(460px, 100% - 490px);
   max-height: calc(100% - 24px);
-  padding: 16px 18px;
-  background: rgb(6 40 45 / .9);
+  padding: 26px 18px 16px;
+  /* the snowman's scarf, along the top edge */
+  background: repeating-linear-gradient(105deg, #d5202c 0 16px, #fbf6ea 16px 26px) top / 100% 10px no-repeat, rgb(6 40 45 / .92);
   color: var(--chalk);
   text-align: center;
 }
 
 .party h2 {
   margin: 0;
-  font-size: clamp(24px, 4vw, 34px);
-  font-weight: 700;
-  line-height: 1.15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3em;
+  color: #ffd27a;
+  font: 700 clamp(26px, 3.2vw, 34px)/1.15 "Oleo Script Swash Caps", "Familjen Grotesk", cursive;
 }
+.party .party-charm { flex: none; font-family: system-ui, sans-serif; font-size: .75em; line-height: 1; }
+.party .party-note { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 0; font: 400 clamp(18px, 2.4vw, 22px)/1.35 "Oleo Script", "Familjen Grotesk", system-ui, sans-serif; }
+.party .party-note .party-charm { font-size: 1.4em; }
 
 .party p {
   margin: 0;
@@ -174,7 +183,7 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
   scrollbar-color: var(--mist) var(--deep);
 }
 
-.party div {
+.party .party-buttons {
   display: flex;
   flex: none;
   flex-wrap: wrap;
@@ -220,7 +229,7 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
     top: 56px;
     width: min(460px, 100% - 16px);
     max-height: calc(100% - 64px);
-    padding: 12px 14px;
+    padding: 22px 14px 12px;
   }
 }
 </style>
@@ -481,6 +490,7 @@ const openShare = ({ getState, onOpen }) => {
     </div>
     <label for="share-message">Your message (optional)</label>
     <textarea id="share-message" rows="4" aria-describedby="share-count share-warn share-note"></textarea>
+    <div class="share-emojis" role="group" aria-label="Add an emoji"></div>
     <p id="share-count" class="share-quiet"></p>
     <p class="share-warn" id="share-warn" role="alert"></p>
     <p id="share-note" class="share-quiet">Whoever opens the link sees a Happy New Year 2027 greeting with your message. The link scrambles the message but does not keep it secret.</p>
@@ -519,6 +529,12 @@ const openShare = ({ getState, onOpen }) => {
   };
   text.oninput = e => { if (!e.isComposing) limit(); update(); };
   text.addEventListener('compositionend', () => { limit(); update(); });
+  for (const [emoji, name] of [['🎉', 'party popper'], ['🎆', 'fireworks'], ['✨', 'sparkles'], ['⛄', 'snowman'], ['❄️', 'snowflake'], ['🥂', 'clinking glasses'], ['🎁', 'gift'], ['❤️', 'heart']]) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: emoji });
+    b.setAttribute('aria-label', 'Add ' + name);
+    b.onclick = () => { text.setRangeText(emoji, text.selectionStart, text.selectionEnd, 'end'); limit(); update(); };
+    find('.share-emojis').append(b);
+  }
   upright.onchange = () => { state = getState({ upright: upright.checked }); update(); };
 
   find('.share-copy').onclick = async () => {
@@ -581,10 +597,11 @@ const startParty = ({ host, message, onClose }) => {
   const ctx = canvas.getContext('2d');
   const more = el('button', { type: 'button', className: 'party-more', textContent: 'More fireworks' });
   const explore = el('button', { type: 'button', textContent: 'Explore' });
+  const charm = emoji => { const s = el('span', { className: 'party-charm', textContent: emoji }); s.setAttribute('aria-hidden', 'true'); return s; };
   const text = String(message ?? '');
   const note = text.trim() ? el('p', { textContent: text, dir: 'auto' }) : null;
   const card = el('section', { className: 'party' },
-    el('h2', { textContent: 'Happy New Year 2027' }), ...note ? [note] : [], el('div', {}, more, explore));
+    el('h2', {}, charm('🎆'), 'Happy New Year 2027', charm('🎉')), ...note ? [el('div', { className: 'party-note' }, charm('⛄'), note, charm('✨'))] : [], el('div', { className: 'party-buttons' }, more, explore));
   card.setAttribute('aria-label', 'New Year greeting');
   // the explorer listens for arrows and letters on window; keys used on the card must not move the map
   card.addEventListener('keydown', e => e.stopPropagation());

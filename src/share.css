@@ -59,3 +59,5 @@
 .share .share-warn:empty { display: none; }
 .share textarea[aria-invalid=true] { border-color: var(--coral); }
 .share button:disabled { opacity: .45; cursor: not-allowed; }
+.share .share-emojis { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 4px; }
+.share .share-emojis button { padding: 0; font-size: 20px; }

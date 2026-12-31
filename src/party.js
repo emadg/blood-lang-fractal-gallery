@@ -28,10 +28,11 @@ const startParty = ({ host, message, onClose }) => {
   const ctx = canvas.getContext('2d');
   const more = el('button', { type: 'button', className: 'party-more', textContent: 'More fireworks' });
   const explore = el('button', { type: 'button', textContent: 'Explore' });
+  const charm = emoji => { const s = el('span', { className: 'party-charm', textContent: emoji }); s.setAttribute('aria-hidden', 'true'); return s; };
   const text = String(message ?? '');
   const note = text.trim() ? el('p', { textContent: text, dir: 'auto' }) : null;
   const card = el('section', { className: 'party' },
-    el('h2', { textContent: 'Happy New Year 2027' }), ...note ? [note] : [], el('div', {}, more, explore));
+    el('h2', {}, charm('🎆'), 'Happy New Year 2027', charm('🎉')), ...note ? [el('div', { className: 'party-note' }, charm('⛄'), note, charm('✨'))] : [], el('div', { className: 'party-buttons' }, more, explore));
   card.setAttribute('aria-label', 'New Year greeting');
   // the explorer listens for arrows and letters on window; keys used on the card must not move the map
   card.addEventListener('keydown', e => e.stopPropagation());

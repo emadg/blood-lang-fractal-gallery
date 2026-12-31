@@ -25,18 +25,25 @@
   /* leaves room for the title box and the controls button on mid-sized screens */
   width: min(460px, 100% - 490px);
   max-height: calc(100% - 24px);
-  padding: 16px 18px;
-  background: rgb(6 40 45 / .9);
+  padding: 26px 18px 16px;
+  /* the snowman's scarf, along the top edge */
+  background: repeating-linear-gradient(105deg, #d5202c 0 16px, #fbf6ea 16px 26px) top / 100% 10px no-repeat, rgb(6 40 45 / .92);
   color: var(--chalk);
   text-align: center;
 }
 
 .party h2 {
   margin: 0;
-  font-size: clamp(24px, 4vw, 34px);
-  font-weight: 700;
-  line-height: 1.15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3em;
+  color: #ffd27a;
+  font: 700 clamp(26px, 3.2vw, 34px)/1.15 "Oleo Script Swash Caps", "Familjen Grotesk", cursive;
 }
+.party .party-charm { flex: none; font-family: system-ui, sans-serif; font-size: .75em; line-height: 1; }
+.party .party-note { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 0; font: 400 clamp(18px, 2.4vw, 22px)/1.35 "Oleo Script", "Familjen Grotesk", system-ui, sans-serif; }
+.party .party-note .party-charm { font-size: 1.4em; }
 
 .party p {
   margin: 0;
@@ -48,7 +55,7 @@
   scrollbar-color: var(--mist) var(--deep);
 }
 
-.party div {
+.party .party-buttons {
   display: flex;
   flex: none;
   flex-wrap: wrap;
@@ -94,6 +101,6 @@
     top: 56px;
     width: min(460px, 100% - 16px);
     max-height: calc(100% - 64px);
-    padding: 12px 14px;
+    padding: 22px 14px 12px;
   }
 }

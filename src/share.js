@@ -11,6 +11,7 @@ const openShare = ({ getState, onOpen }) => {
     </div>
     <label for="share-message">Your message (optional)</label>
     <textarea id="share-message" rows="4" aria-describedby="share-count share-warn share-note"></textarea>
+    <div class="share-emojis" role="group" aria-label="Add an emoji"></div>
     <p id="share-count" class="share-quiet"></p>
     <p class="share-warn" id="share-warn" role="alert"></p>
     <p id="share-note" class="share-quiet">Whoever opens the link sees a Happy New Year 2027 greeting with your message. The link scrambles the message but does not keep it secret.</p>
@@ -49,6 +50,12 @@ const openShare = ({ getState, onOpen }) => {
   };
   text.oninput = e => { if (!e.isComposing) limit(); update(); };
   text.addEventListener('compositionend', () => { limit(); update(); });
+  for (const [emoji, name] of [['🎉', 'party popper'], ['🎆', 'fireworks'], ['✨', 'sparkles'], ['⛄', 'snowman'], ['❄️', 'snowflake'], ['🥂', 'clinking glasses'], ['🎁', 'gift'], ['❤️', 'heart']]) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: emoji });
+    b.setAttribute('aria-label', 'Add ' + name);
+    b.onclick = () => { text.setRangeText(emoji, text.selectionStart, text.selectionEnd, 'end'); limit(); update(); };
+    find('.share-emojis').append(b);
+  }
   upright.onchange = () => { state = getState({ upright: upright.checked }); update(); };
 
   find('.share-copy').onclick = async () => {
