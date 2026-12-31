@@ -45,6 +45,7 @@ button,input{font:inherit;color:inherit}
 #depth .row{display:flex;align-items:center;margin:6px -14px 0}
 #depth input{flex:1;margin:0 10px}
 #panel{right:0;top:0;bottom:0;width:320px;overflow-y:auto;padding:0 18px 24px}
+#cocoa{display:flex;align-items:center;gap:10px;margin:14px 0 10px;padding:8px 12px;border:2px solid #ffc873;border-radius:12px;background:#4a2618;color:#fff3e0;font-size:14px;line-height:1.4;text-decoration:none}#cocoa span:first-child{font-size:26px;line-height:1}#cocoa b{color:#ffc873;text-decoration:underline;text-underline-offset:3px}#cocoa:hover{background:#5d3220}
 #treat{display:flex;margin-top:24px;padding:0 4px;font-size:14px;white-space:nowrap;background:var(--pool);text-align:center}#treat:hover{background:var(--line)}
 #made{margin-top:24px;padding-top:12px;border-top:1px solid rgb(255 255 255/.15);color:var(--mist);font-size:15px}#made p{margin:0}#made a{display:inline-block;padding:4px 0;color:var(--chalk)}
 #panel h3{font-size:17px;font-weight:700;margin:22px 0 8px}
@@ -278,6 +279,7 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
  <aside class="box" id="panel">
   <p id="about">Each point is a number c. Start at 0, then keep squaring and adding c. Points that stay close forever form the dark set; the colours show how quickly the rest fly away.</p>
   <h3>Colours</h3><div id="colours"><div id="pals"></div><button class="i" data-for="snowman" aria-label="What counts as a snowman" aria-expanded="false"><i><svg viewBox="0 0 24 24"><path d="M8.6 9.2a3.4 3.4 0 1 1 5.2 2.9c-1.1.7-1.8 1.3-1.8 2.5M12 18v.01"/></svg></i></button></div>
+  <a id="cocoa" href="https://buy.stripe.com/cNidR87o21iG4lm0yB4gg00" target="_blank" rel="noopener noreferrer" aria-label="It’s cold out here. Buy me a hot chocolate? (opens in a new tab)"><span>☕</span><span>It’s cold out here… 🥺<br><b>Buy me a hot chocolate?</b></span></a>
   <div class="s"><span><label for="bands">Bands</label><button class="i" data-for="bands" aria-label="About Bands" aria-expanded="false"><i>i</i></button></span><input type="range" id="bands" min="-2" max="4" step="any"></div>
   <div class="s"><span><label for="shift">Shift</label><button class="i" data-for="shift" aria-label="About Shift" aria-expanded="false"><i>i</i></button></span><input type="range" id="shift" min="0" max="1" step="any"></div>
   <div class="s"><span><label for="relief">Relief</label><button class="i" data-for="relief" aria-label="About Relief" aria-expanded="false"><i>i</i></button></span><input type="range" id="relief" min="0" max="1" step="any"></div>
