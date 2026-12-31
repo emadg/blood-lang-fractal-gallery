@@ -1177,7 +1177,7 @@ const boot = async saved => {
   const raw = Uint8Array.from(atob(ENGINE), c => c.charCodeAt(0));
   blood = (await WebAssembly.instantiate(raw, {})).instance.exports; blood.__wasm_call_ctors();
   const p = saved && saved.at && unpack(saved.at); if (p) { Object.assign(view, p); Object.assign(look, saved.look); }
-  else if (location.hash === '#snowman') { look.pal = SNOW; look.a = 90; Object.assign(view, STANDING); }
+  else if (location.hash === '#snowman' || location.hostname.startsWith('snowman.')) { look.pal = SNOW; look.a = 90; Object.assign(view, STANDING); }
   setPanel(!phone); showLook(); showSaved(); resize(); new ResizeObserver(resize).observe(cv); requestAnimationFrame(frame);
   if (!p && location.hash.startsWith('#s=')) openLink(location.hash);
 };
