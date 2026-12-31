@@ -26,7 +26,8 @@ const openShare = ({ getState, onOpen }) => {
       <button type="button" class="share-copy">Copy link</button>
       <button type="button" class="share-preview">Preview</button>
     </div>
-    <p class="share-status" role="status"></p>`;
+    <p class="share-status" role="status"></p>
+    <p class="share-treat" hidden>It’s cold out here… 🥺 Send the creator a <a href="https://buy.stripe.com/cNidR87o21iG4lm0yB4gg00" target="_blank" rel="noopener noreferrer" aria-label="hot chocolate (opens in a new tab)">hot chocolate</a> or two? ☕</p>`;
   const find = q => dialog.querySelector(q);
   const text = find('textarea'), upright = find('[type=checkbox]'), link = find('#share-link'), status = find('.share-status');
   let state = getState({ upright: upright.checked });
@@ -65,6 +66,7 @@ const openShare = ({ getState, onOpen }) => {
   find('.share-copy').onclick = async () => {
     status.textContent = '';
     status.textContent = await copyFrom(link) ? 'Link copied.' : 'Copy the selected link.';
+    find('.share-treat').hidden = status.textContent !== 'Link copied.';
   };
   find('.share-preview').onclick = () => {
     const to = hash;
