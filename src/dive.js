@@ -99,10 +99,13 @@ function* copyAt(v, q, n, P, least) {
 }
 // Copies are looked for in proportion to the view: from 2^4 to 2^24 (17 million) times smaller than it. Deep
 // places often have none that big, so there the smallest allowed goes down with the depth.
+// Almost all of a snowman's outline escapes within 12 to 14 times its period, at any depth. The page draws at most
+// 250,000 steps, so one with a longer period than this would only show as clothes on a white field.
+const DRAWABLE = 20000;
 function* findCopy(v, spots) {
   const born = performance.now(), least = Math.max(DEEPEST + 4, v.r - Math.max(24, -1.2 * v.r)), P = Math.min(F, Math.ceil(Math.max(0, -v.r) * 2.4 + 120)), seen = {}; let best = null;
   for (const reach of [3.5, 6, 9, 12]) {     // look around each point, then closer and closer to it
-    const order = (yield* scan(v, spots, v.r - reach, 120000)).map(([n, q]) => [n * (1 + Math.random()), n, q]).sort((a, b) => a[0] - b[0]);
+    const order = (yield* scan(v, spots, v.r - reach, DRAWABLE)).map(([n, q]) => [n * (1 + Math.random()), n, q]).sort((a, b) => a[0] - b[0]);
     for (const [, n, q] of order) {
       if ((seen[n] = (seen[n] || 0) + 1) > 3) continue;
       const time = performance.now() - born; if (time > 4000 || (best && time > 1500)) return best;
@@ -115,13 +118,13 @@ function* findCopy(v, spots) {
 }
 // The snowman somebody clicked at offset q, or null. Following one point is cheap, so this works far deeper than
 // a search does. The click has to land on the snowman, or miss it by no more than slack, and it
-// has to be at least 2^least of the view in size.
+// has to be at least 2^least of the view in size. One a little smaller comes back as { small: true }.
 function* copyClicked(v, q, slack = 0, least = -5) {
   const tried = new Set(), P = Math.min(F, Math.ceil(Math.max(0, -v.r) * 2.4 + 140)), e = Math.floor(v.r), k = 2 ** (v.r - e);
-  for (const reach of [6, 4.5, 3, 1.5, .3]) for (const [n] of yield* scan(v, [q], v.r - reach, 250000)) {
+  for (const reach of [6, 4.5, 3, 1.5, .3]) for (const [n] of yield* scan(v, [q], v.r - reach, DRAWABLE)) {
     if (n === 1 || tried.has(n)) continue; tried.add(n);
-    const got = yield* copyAt(v, q, n, P, v.r + least); if (!got || got.s < v.r + least) continue;
-    if (Math.hypot(num(got.x - v.x, e) - q[0] * k, num(got.y - v.y, e) - q[1] * k) < 1.4 * 2 ** (got.s - e) + slack * k) return got;
+    const got = yield* copyAt(v, q, n, P, v.r + least - 3); if (!got) continue;
+    if (Math.hypot(num(got.x - v.x, e) - q[0] * k, num(got.y - v.y, e) - q[1] * k) < 1.4 * 2 ** (got.s - e) + slack * k) return got.s < v.r + least ? { small: true } : got;
   }
   return null;
 }

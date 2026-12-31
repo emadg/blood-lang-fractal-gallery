@@ -23,5 +23,5 @@ test('a click finds a snowman only where one was clicked', () => {
   assert.equal(hit(here(-1.7549, 0, -5.2), [.9, .9]), null);                                                            // empty space
   assert.equal(hit(here(-.6646106, -.3294943, -4.301), [-.35, .2]), null);                                              // a round bulb
   const c = nucleus(-1.7549, 0, 3), v = { x: c[0] << BigInt(F - 200), y: c[1] << BigInt(F - 200), r: -3 }; assert.ok(hit(v, [0, 0]));      // small on screen
-  assert.equal(hit({ ...v, r: 1 }, [0, 0]), null);                                                                      // too small to see
+  assert.deepEqual(hit({ ...v, r: 1 }, [0, 0]), { small: true });                                                                      // too small to see
 });

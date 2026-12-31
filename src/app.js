@@ -116,8 +116,9 @@ const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'), queries = []; 
 const BUDGET = 9;                           // milliseconds of iterating per frame
 let job = null, shown = null, rate = 4e7, lo = 0, hi = 60, loT = 0, hiT = 60, first = true, dirty = true;
 const JIT = [[0, 0], [.5, .25], [-.25, .5], [.25, -.5]];
+const stepsFor = v => Math.max(maxIter(v.r), copy && copy.n && bodyAt(v)[4] ? Math.min(LIMIT, copy.n * 14) : 0);      // see DRAWABLE
 const start = coarse => {
-  const v = { ...view, a: look.a }, iters = maxIter(v.r), slot = slots.find(s => !shown || s !== shown.slot), div = coarse ? (phone ? 2 : 2.5) : 1;
+  const v = { ...view, a: look.a }, iters = stepsFor(v), slot = slots.find(s => !shown || s !== shown.slot), div = coarse ? (phone ? 2 : 2.5) : 1;
   job = { v, version, coarse, slot, iters, w: Math.ceil(W / div), h: Math.ceil(H / div), n: 0, layer: 0, ref: refFor(v, iters), born: performance.now(), probe: performance.now(), stop: Infinity };
 };
 const sample = j => {                       // read a 48 x 48 summary back from the GPU
@@ -164,7 +165,7 @@ const work = dt => {
   if (!end) { if (!j.layer && !j.coarse) { keep(j, -2); colour(j, 1); j.live = true; } dirty = true; return; }
   if (!j.layer) {
     s = sample(j); let late = 0; for (let i = s.mu.length - 1; i >= 0 && s.mu[i] > j.iters * .6; i--) late++;
-    if (!j.coarse && late > 11 && s.open && j.iters < LIMIT) {
+    if (!j.coarse && (late > 11 || (s.mu.length < 30 && j.v.r < -20)) && s.open && j.iters < LIMIT) {      // the second: deep down, nothing at all has escaped yet
       boost *= 2; j.iters = Math.min(LIMIT, j.iters * 2); if (j.ref.cap < j.iters) j.ref = makeRef(j.ref.x, j.ref.y, j.ref.r, Math.ceil(j.iters * 1.4));
       dirty = true; return;
     }
@@ -243,7 +244,7 @@ const fly = dt => {
   const f = flight; f.t += dt; const ease = x => x * x * (3 - 2 * x);
   if (f.t < f.a) view.r = f.from.r + (f.top - f.from.r) * ease(f.t / f.a);
   else if (f.t < f.a + f.b) { const k = BigInt(Math.round(ease((f.t - f.a) / f.b) * 2 ** 40)); view.r = f.top; view.x = f.from.x + ((f.to.x - f.from.x) * k >> 40n); view.y = f.from.y + ((f.to.y - f.from.y) * k >> 40n); }
-  else { if (!f.ref) { f.ref = true; makeRef(f.to.x, f.to.y, f.to.r - 4, Math.ceil(maxIter(f.to.r) * 1.05)); } const k = f.c ? Math.min(1, (f.t - f.a - f.b) / f.c) : 1; view.x = f.to.x; view.y = f.to.y; view.r = f.top + (f.to.r - f.top) * ease(k); if (k >= 1) { flight = null; sync(); } }
+  else { if (!f.ref) { f.ref = true; makeRef(f.to.x, f.to.y, f.to.r - 4, Math.ceil(stepsFor(f.to) * 1.05)); } const k = f.c ? Math.min(1, (f.t - f.a - f.b) / f.c) : 1; view.x = f.to.x; view.y = f.to.y; view.r = f.top + (f.to.r - f.top) * ease(k); if (k >= 1) { flight = null; sync(); } }
   touch();
 };
 
@@ -319,6 +320,7 @@ const insideNear = ev => {                  // nearest inside pixel to a click, 
   let best = null, near = n, area = 0; for (let i = 0; i < w * h; i++) { if (!(mu[i * 4] < 0 && mu[i * 4] > -1.5)) continue; area++; const x = x0 + i % w + .5, y = y0 + Math.floor(i / w) + .5, d = Math.hypot(x - cx, y - cy); if (d < near) { near = d; best = [x, y]; } }
   const m = Math.min(j.w, j.h) / 2; return best && { q: toPlane([(best[0] - j.w / 2) / m, (best[1] - j.h / 2) / m]), area: area / s / s };
 };
+const TINY = 'That’s too small to tell. Zoom in closer first.';
 const clicked = ev => {
   if (look.pal !== SNOW || !shown || shown.coarse || shown.version !== version) return;
   const inside = insideNear(ev), q = inside ? inside.q : unit(ev), half = Math.min(cv.clientWidth, cv.clientHeight) / 2;
@@ -326,8 +328,9 @@ const clicked = ev => {
   const x = num(view.x, 0) + q[0] * 2 ** view.r, y = num(view.y, 0) + q[1] * 2 ** view.r, p = (x - .25) ** 2 + y * y;
   if (p * (p + x - .25) < y * y / 4 || (x + 1) ** 2 + y * y < 1 / 16) return;      // on the big snowman itself
   if (copy && bodyAt(view)[4] && off(copy) < 1.4) return;                         // on one that is already dressed
-  if (!inside || inside.area < SMALLEST ** 2 * .8) { if (inside || asked) note('That’s too small to tell. Zoom in closer first.'); return; }
+  if (!inside || inside.area < SMALLEST ** 2 * .8) { if (inside || asked) note(TINY); return; }
   hunt = { it: copyClicked({ ...view }, q, REACH / half, Math.log2(SMALLEST / half)), born: performance.now(), late: 15000, say: 'Checking whether that is a snowman…', then: (got, tooSlow) => {
+    if (got && got.small) { note(TINY); return; }
     if (!got) { note(tooSlow ? 'That one is too deep for me to check. Try another.' : 'That isn’t a snowman. Look for a round head on a heart-shaped body.'); return; }
     copy = got; recolour = true; helping = null; note(count(true) ? 'You found a snowman! ⛄' : 'That’s a snowman you’ve met before. ⛄');
   } };
