@@ -3,6 +3,9 @@
 The first exhibit is a deep-zoom Mandelbrot set for the browser, down to about 10^301
 magnification. `dist/index.html` is the whole app in one file; open it in any browser with WebGL 2.
 
+Open `dist/index.html#snowman` for the Snowman theme: the set turned 90° clockwise, dressed as a
+snowman, with falling snow.
+
 - `engine/`: Blood code that computes one high-precision orbit per view, compiled to `engine.wasm`.
   It also supports four other fractal families that the page does not use yet.
 - `src/`: the page, the WebGL shaders and the app script.

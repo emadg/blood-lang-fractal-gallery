@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mandelbrot explorer</title>
-<meta name="claude:search" content="An interactive, colourful Mandelbrot set that fills the screen. Drag to move and scroll or pinch to zoom, from the whole set down past a trillion trillion times magnification and back up. Has eight colour palettes, guided places such as Seahorse Valley and tiny hidden copies of the set, automatic dives and saved views. A deep-zoom fractal viewer.">
+<meta name="claude:search" content="An interactive, colourful Mandelbrot set that fills the screen. Drag to move and scroll or pinch to zoom, from the whole set down past a trillion trillion times magnification and back up. Has eight colour palettes and a Snowman theme that turns the set upright, dresses it as a snowman and lets snow fall, guided places such as Seahorse Valley and tiny hidden copies of the set, automatic dives and saved views. A deep-zoom fractal viewer.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
 <style>
 :root{--deep:#06282d;--pool:#0d3c42;--line:#2b6167;--chalk:#f6f1e3;--mist:#a9c9c6;--coral:#ff6f61}
@@ -38,6 +38,7 @@ button,input{font:inherit;color:inherit}
 #menu{right:0;top:0;z-index:2}
 #pals{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 #pals button{height:44px;border:0;padding:0;cursor:pointer}
+#pals .snow{grid-column:1/-1;font-weight:700;color:#12304d;text-shadow:0 0 6px #fff,0 0 6px #fff}
 #pals button[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--deep),0 0 0 3px var(--chalk)}
 label.s{display:grid;grid-template-columns:104px 1fr;align-items:center;min-height:44px}
 label.c{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
@@ -75,6 +76,7 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
   <label class="s"><span>Shift</span><input type="range" id="shift" min="0" max="1" step="any"></label>
   <label class="s"><span>Relief</span><input type="range" id="relief" min="0" max="1" step="any"></label>
   <label class="s"><span>Detail</span><input type="range" id="detail" min="-2" max="3" step="any"></label>
+  <label class="c"><input type="checkbox" id="turn">Turn 90° clockwise</label>
   <label class="c"><input type="checkbox" id="cycle">Let the colours flow</label>
   <h3>Places</h3><div class="list" id="places"></div>
   <h3>Your views</h3><div class="saved" id="saved"></div>

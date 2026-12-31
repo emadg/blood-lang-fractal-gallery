@@ -33,13 +33,17 @@ const PALETTES = [
   ['Candy', '#1c0a24', '#38125e #e0338b #ffd3e8 #37c8e8 #1b3f9c'],
   ['Glacier', '#050d18', '#0b2545 #3f8fc4 #ffffff #8fb8d6 #1c3d63'],
   ['Festival', '#120a14', '#e63946 #ffb703 #f1faee #2a9d8f #3a2b7d'],
+  ['Snowman', '#0b1d38', '#0a1a33 #16456f #3f8dbb #b4e2f2 #1c4d7b'],
 ];
+const SNOW = PALETTES.length - 1;
 const HOME = { x: big(-.65, 0), y: 0n, r: Math.log2(1.3) };
 const view = { ...HOME };
-const look = { pal: 0, bands: .6, shift: .08, relief: .55, detail: 0, cycle: false };
+const look = { pal: 0, bands: .6, shift: .08, relief: .55, detail: 0, cycle: false, turn: false };
 const smooth = !matchMedia('(prefers-reduced-motion:reduce)').matches;
 const phone = matchMedia('(max-width:820px)').matches;
 let changed = 0, version = 1, flight = null, moving = 0;
+// The picture can be turned 90 degrees clockwise: screen offsets become plane offsets.
+const toPlane = ([x, y]) => look.turn ? [-y, x] : [x, y];
 const touch = () => { changed = performance.now(); version++; };
 let boost = 1;                              // doubles while pixels still escape near the limit
 const LIMIT = 250000, maxIter = r => Math.round(Math.min(LIMIT, (500 + 80 * Math.max(0, HOME.r - r)) * boost * 2 ** look.detail));
@@ -108,7 +112,7 @@ const refFor = (v, iters) => refs.find(r => { if (r.bits < 60 - v.r || r.cap < i
 let job = null, shown = null, rate = 4e7, lo = 0, hi = 60, loT = 0, hiT = 60, first = true, dirty = true;
 const JIT = [[0, 0], [.5, .25], [-.25, .5], [.25, -.5]];
 const start = coarse => {
-  const v = { ...view }, iters = maxIter(v.r), slot = slots.find(s => !shown || s !== shown.slot), div = coarse ? (phone ? 2 : 2.5) : 1;
+  const v = { ...view, turn: look.turn }, iters = maxIter(v.r), slot = slots.find(s => !shown || s !== shown.slot), div = coarse ? (phone ? 2 : 2.5) : 1;
   job = { v, version, coarse, slot, iters, w: Math.ceil(W / div), h: Math.ceil(H / div), n: 0, layer: 0, ref: refFor(v, iters), born: performance.now(), probe: performance.now(), stop: Infinity };
 };
 const sample = j => {                       // read a 48 x 48 summary back from the GPU
@@ -122,7 +126,16 @@ const keep = (j, open) => { gl.useProgram(pKeep.p); bind(0, state[0].t); gl.unif
 const colour = (j, count) => {
   gl.useProgram(pCol.p); const u = pCol.u; bind(0, j.slot.res, gl.TEXTURE_2D_ARRAY); bind(1, palTex); gl.uniform1i(u.uR, 0); gl.uniform1i(u.uP, 1); gl.uniform1i(u.uCount, count); gl.uniform2i(u.uLim, j.w - 1, j.h - 1);
   gl.uniform1f(u.uLo, lo); gl.uniform1f(u.uHi, hi); gl.uniform1f(u.uBands, 2 ** look.bands * .5); gl.uniform1f(u.uShift, look.shift); gl.uniform1f(u.uRelief, look.relief);
-  gl.uniform3f(u.uInk, ...rgb(PALETTES[look.pal][1]).map(c => c / 255)); draw(j.slot.img.f, j.w, j.h);
+  gl.uniform3f(u.uInk, ...rgb(PALETTES[look.pal][1]).map(c => c / 255)); 
+  const snow = look.pal === SNOW, b = snow ? bodyAt(j.v) : [0, 0, 0, 0]; gl.uniform1f(u.uSnow, snow ? 1 : 0); gl.uniform1f(u.uTurn, j.v.turn ? 1 : 0); gl.uniform2f(u.uSize, j.w, j.h); gl.uniform2f(u.uAt, b[0], b[1]); gl.uniform2f(u.uPer, b[2], b[3]);
+  draw(j.slot.img.f, j.w, j.h);
+};
+// Which snowman to dress: the whole set, or the tiny copy we last flew to. s is log2 of its size, a its tilt.
+const WHOLE = { x: 0n, y: 0n, s: 0, a: 0 }; let copy = null;
+const bodyAt = v => {
+  const near = c => { const e = Math.floor(v.r); return v.r < c.s + 4 && Math.hypot(num(v.x - c.x, e), num(v.y - c.y, e)) < 2 ** Math.max(3, c.s - v.r + 2.5); };
+  const c = copy && near(copy) ? copy : WHOLE, e = Math.floor(c.s), k = 2 ** (c.s - e), dx = num(v.x - c.x, e) / k, dy = num(v.y - c.y, e) / k, co = Math.cos(-c.a), si = Math.sin(-c.a), m = 2 ** (v.r - c.s);
+  return [dx * co - dy * si, dx * si + dy * co, m * co, m * si];
 };
 const work = dt => {
   const j = job, px = j.w * j.h, e = Math.floor(j.v.r), [ox, oy] = offset(j.v, j.ref), jit = JIT[j.layer];
@@ -131,7 +144,7 @@ const work = dt => {
   const steps = Math.max(8, Math.min(4000, Math.round(rate / px)));
   let todo = Math.min(steps, j.iters - j.n);
   gl.useProgram(pStep.p); const u = pStep.u; gl.uniform1i(u.uS, 0); gl.uniform1i(u.uO, 1); bind(1, j.ref.t);
-  gl.uniform2f(u.uSize, j.w, j.h); gl.uniform2f(u.uJit, ...jit); gl.uniform2f(u.uOff, ox, oy); gl.uniform1f(u.uM, 2 ** (j.v.r - e)); gl.uniform1i(u.uE, e); gl.uniform1i(u.uEnd, j.ref.end);
+  gl.uniform2f(u.uSize, j.w, j.h); gl.uniform2f(u.uJit, ...jit); gl.uniform2f(u.uOff, ox, oy); gl.uniform1f(u.uM, 2 ** (j.v.r - e)); gl.uniform1f(u.uTurn, j.v.turn ? 1 : 0); gl.uniform1i(u.uE, e); gl.uniform1i(u.uEnd, j.ref.end);
   while (todo > 0) { const s = Math.min(todo, 500); gl.uniform1i(u.uN, j.n); gl.uniform1i(u.uSteps, s); bind(0, state[0].t); draw(state[1].f, j.w, j.h); state.reverse(); j.n += s; todo -= s; }
   let end = j.n >= j.iters, now = performance.now(), s = null;
   if (!end && j.n >= j.stop) end = true;
@@ -160,20 +173,36 @@ const levels = (s, snap) => {
 /* ---------- Dive: find a tiny copy of the set near the middle of the view ----------
    Around any detailed point, the first n whose critical orbit can reach 0 inside a small disc is the
    period of a copy there. Newton's method then gives its centre, and the orbit's derivative its size. */
+const field = P => {                        // complex arithmetic with P fraction bits
+  const B = BigInt(P), one = 1n << B, mul = (a, b) => [(a[0] * b[0] - a[1] * b[1]) >> B, (a[0] * b[1] + a[1] * b[0]) >> B];
+  const polar = a => { const n = Math.max(0, Math.max(a[0].toString(2).length, a[1].toString(2).length) - 50), x = Number(a[0] >> BigInt(n)), y = Number(a[1] >> BigInt(n)); return [Math.log2(Math.hypot(x, y)) + n - P, Math.atan2(y, x)]; };
+  const lg = a => { const t = a[0] * a[0] + a[1] * a[1]; return t ? (t.toString(2).length - 2 * P) / 2 : -1e5; };
+  const div = (a, b) => { const t = b[0] * b[0] + b[1] * b[1]; if (!t) return null; const u = [a[0] * b[0] + a[1] * b[1], a[1] * b[0] - a[0] * b[1]]; return [(u[0] << B) / t, (u[1] << B) / t]; };
+  const step = (z, d, c) => { d = mul(d, z); return [[(z[0] * z[0] - z[1] * z[1] >> B) + c[0], (z[0] * z[1] >> (B - 1n)) + c[1]], [2n * d[0] + one, 2n * d[1]]]; };
+  return { mul, polar, lg, div, step, one };
+};
+// Size and tilt of the copy with centre c and period n: first an estimate from the orbit, then exactly,
+// as the distance from its body's centre to its head's centre (period 2n), which is 1 in the whole set.
+const measure = (c, n, P) => {
+  const { mul, polar, lg, div, step, one } = field(P); let z = [0n, 0n], l = [one, 0n], sum = [one, 0n];
+  for (let i = 1; i < n; i++) { z = step(z, l, c)[0]; l = mul(l, z); l = [2n * l[0], 2n * l[1]]; const w = div([one, 0n], l); if (w) sum = [sum[0] + w[0], sum[1] + w[1]]; }
+  const est = div([one, 0n], mul(sum, mul(l, l))); if (!est) return { s: -1e5, a: 0 }; const rough = polar(est);
+  let h = [c[0] - est[0], c[1] - est[1]];
+  for (let t = 0; t < 12; t++) { let d = [0n, 0n]; z = [0n, 0n]; for (let i = 0; i < 2 * n; i++) { [z, d] = step(z, d, h); if (lg(z) > 6) return { s: rough[0], a: rough[1] }; } const v = div(z, d); if (!v) break; h = [h[0] - v[0], h[1] - v[1]]; if (lg(v) < rough[0] - 30) { const e = polar([c[0] - h[0], c[1] - h[1]]); if (Math.abs(e[0] - rough[0]) < 1) return { s: e[0], a: e[1] }; break; } }
+  return { s: rough[0], a: rough[1] };
+};
 const findCopy = () => {
   if (!shown) return null;
   sampleSlot(shown); const m = Math.min(shown.w, shown.h), spots = [], until = performance.now() + 700, r0 = view.r;
   for (let i = 0; i < GRID * GRID; i++) { const v = gridF[i * 4], q = [((i % GRID + .5) / GRID - .5) * 2 * shown.w / m, ((Math.floor(i / GRID) + .5) / GRID - .5) * 2 * shown.h / m], d = Math.hypot(...q); if (v >= 0 && d < .85) spots.push([v, q, d]); }
   if (!spots.length) return null;
   spots.sort((a, b) => b[0] - a[0]); const near = spots.slice(0, Math.max(12, spots.length >> 2)).map(s => [Math.random() + s[2], s[1]]).sort((a, b) => a[0] - b[0]);
-  const P = Math.min(F, Math.ceil(Math.max(0, -r0) * 2.6 + 160)), B = BigInt(P), one = 1n << B, cutTo = b => b >> BigInt(F - P);
-  const mul = (a, b) => [(a[0] * b[0] - a[1] * b[1]) >> B, (a[0] * b[1] + a[1] * b[0]) >> B];
-  const lg = a => { const t = a[0] * a[0] + a[1] * a[1]; return t ? (t.toString(2).length - 2 * P) / 2 : -1e5; };
-  const div = (a, b) => { const t = b[0] * b[0] + b[1] * b[1]; if (!t) return null; const u = [a[0] * b[0] + a[1] * b[1], a[1] * b[0] - a[0] * b[1]]; return [(u[0] << B) / t, (u[1] << B) / t]; };
-  const step = (z, d, c) => { d = mul(d, z); return [[(z[0] * z[0] - z[1] * z[1] >> B) + c[0], (z[0] * z[1] >> (B - 1n)) + c[1]], [2n * d[0] + one, 2n * d[1]]]; };
+  const P = Math.min(F, Math.ceil(Math.max(0, -r0) * 2.6 + 160)), one = 1n << BigInt(P), cutTo = b => b >> BigInt(F - P);
+  const { mul, lg, div, step } = field(P);
   const e = Math.floor(r0), k = 2 ** (r0 - e), home = [cutTo(view.x), cutTo(view.y)];
   let best = null;
-  for (const [, q] of near) {
+  for (const [, spot] of near) {
+    const q = toPlane(spot);
     if (performance.now() > until) break;
     let c = [cutTo(view.x + big(q[0] * k, e)), cutTo(view.y + big(q[1] * k, e))], z = [0n, 0n], d = [0n, 0n], n = 0;
     for (let i = 1; i < 20000; i++) { [z, d] = step(z, d, c); const l = lg(z); if (l > 3) break; if (l < lg(d) + r0 - 5) { n = i; break; } if (!(i & 255) && performance.now() > until) break; }
@@ -181,29 +210,29 @@ const findCopy = () => {
     let ok = false;
     for (let t = 0; t < 40 && performance.now() < until; t++) { z = [0n, 0n]; d = [0n, 0n]; for (let i = 0; i < n; i++) { [z, d] = step(z, d, c); } if (lg(z) > 60) break; const s = div(z, d); if (!s) break; c = [c[0] - s[0], c[1] - s[1]]; if (lg(s) < 12 - P) { ok = true; break; } }
     if (!ok || lg([c[0] - home[0], c[1] - home[1]]) > r0 + .5) continue;
-    z = [0n, 0n]; let l = [one, 0n], sum = [one, 0n];
-    for (let i = 1; i < n; i++) { z = step(z, l, c)[0]; l = mul(l, z); l = [2n * l[0], 2n * l[1]]; const w = div([one, 0n], l); if (w) { sum = [sum[0] + w[0], sum[1] + w[1]]; } else break; }
-    const size = -(lg(sum) + 2 * lg(l)); if (!(size < r0 - 4) || size < 40 - P || size < DEEPEST + 4) continue;
-    const found = { x: c[0] << BigInt(F - P), y: c[1] << BigInt(F - P), r: size + 1.4 };
+    const got = measure(c, n, P), size = got.s; if (!(size < r0 - 4) || size < 40 - P || size < DEEPEST + 4) continue;
+    const found = { x: c[0] << BigInt(F - P), y: c[1] << BigInt(F - P), r: size + 1.4, copy: got };
     if (size < r0 - 9) return found; best = best || found;
   }
   return best;
 };
 const present = () => {
-  gl.useProgram(pShow.p); const u = pShow.u, live = job && job.live ? job : null;
-  [[shown, 'A', 0], [live, 'B', 1]].forEach(([j, k, n]) => {
+  gl.useProgram(pShow.p); const u = pShow.u, live = job && job.live && job.v.turn === look.turn ? job : null, old = shown && shown.v.turn === look.turn ? shown : null;
+  [[old, 'A', 0], [live, 'B', 1]].forEach(([j, k, n]) => {
     gl.uniform1i(u['u' + k], n); bind(n, (j ? j.slot : slots[n]).img.t);
     if (!j) { gl.uniform4f(u['uD' + k], 0, 0, W, H); gl.uniform3f(u['uT' + k], 0, 0, 1); return; }
     const gap = view.r - j.v.r, cap = gap < 40, e = Math.floor(j.v.r), m = 2 ** (j.v.r - e);
     gl.uniform4f(u['uD' + k], cap ? j.w : 0, j.h, W, H);
-    gl.uniform3f(u['uT' + k], num(view.x - j.v.x, e) / m, num(view.y - j.v.y, e) / m, 2 ** Math.min(gap, 40));
+    const dx = num(view.x - j.v.x, e) / m, dy = num(view.y - j.v.y, e) / m;
+    gl.uniform3f(u['uT' + k], j.v.turn ? dy : dx, j.v.turn ? -dx : dy, 2 ** Math.min(gap, 40));
   });
+  gl.uniform1f(u.uTime, look.pal === SNOW ? (smooth ? performance.now() / 1000 % 3600 : 5) : -1);
   gl.uniform2f(u.uSize, W, H); gl.uniform3f(u.uBack, ...rgb(PALETTES[look.pal][1]).map(c => c / 255)); draw(null, W, H);
 };
 
 /* ---------- Moving about ---------- */
 const clampR = r => Math.max(DEEPEST, Math.min(HOME.r + 1.2, r));
-const unit = e => { const b = cv.getBoundingClientRect(), m = Math.min(b.width, b.height) / 2; return [(e.clientX - b.left - b.width / 2) / m, -(e.clientY - b.top - b.height / 2) / m]; };
+const unit = e => { const b = cv.getBoundingClientRect(), m = Math.min(b.width, b.height) / 2; return toPlane([(e.clientX - b.left - b.width / 2) / m, -(e.clientY - b.top - b.height / 2) / m]); };
 const move = (dx, dy) => { const e = Math.floor(view.r), m = 2 ** (view.r - e); view.x += big(dx * m, e); view.y += big(dy * m, e); const lim = 3n * ONE; for (const k of ['x', 'y']) view[k] = view[k] > lim ? lim : view[k] < -lim ? -lim : view[k]; touch(); };
 const zoomAt = (q, step) => { const r = clampR(view.r + step), k = 1 - 2 ** (r - view.r); move(q[0] * k, q[1] * k); view.r = r; touch(); };
 const halt = () => { flight = null; moving = 0; sync(); };
@@ -240,7 +269,7 @@ const frame = now => {
   if (!job && !(shown && shown.version === version && (!shown.coarse || busy))) start(busy || (!shown));
   if (job) work(dt);
   if (recolour) { if (shown) colour(shown, Math.max(1, shown.layer)); recolour = false; dirty = true; }
-  if (dirty || busy) { present(); dirty = false; }
+  if (dirty || busy || (look.pal === SNOW && smooth)) { present(); dirty = false; }
   readout();
 };
 let recolour = false;
@@ -263,10 +292,10 @@ const sync = () => { $('dive').setAttribute('aria-pressed', !!(flight && flight.
 const dive = () => {
   if (flight && flight.dive) { halt(); return; } halt();
   const to = findCopy(); if (!to) { note('No tiny copy found here. Move so the colourful edge of the set is near the middle, then dive again.'); return; }
-  flyTo(to, 2.6); sync();
+  copy = { x: to.x, y: to.y, ...to.copy }; flyTo(to, 2.6); sync();
 };
 const rise = () => { const was = moving; halt(); if (!was) { moving = -1; sync(); } };
-const home = () => flyTo(HOME);
+const home = () => flyTo(look.turn ? { ...HOME, x: big(-.55, 0), r: HOME.r + .42 } : HOME);
 const pts = new Map(); let pinch = null;
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, unit(e)); pinch = null; halt(); });
 cv.addEventListener('pointermove', e => {
@@ -281,7 +310,7 @@ cv.addEventListener('dblclick', e => { const q = unit(e), m = 2 ** (view.r - Mat
 addEventListener('keydown', e => {
   if (/^(INPUT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key;
   const pan = { ArrowLeft: [-.18, 0], ArrowRight: [.18, 0], ArrowUp: [0, .18], ArrowDown: [0, -.18] }[k];
-  if (pan) { halt(); move(...pan); } else if (k === '+' || k === '=') { halt(); zoomAt([0, 0], -.4); } else if (k === '-') { halt(); zoomAt([0, 0], .4); } else if (k === 'd' || k === 'D') dive(); else if (k === 'u' || k === 'U') rise(); else if (k === 'h' || k === 'H') home(); else if (k === 'Escape') halt(); else return;
+  if (pan) { halt(); move(...toPlane(pan)); } else if (k === '+' || k === '=') { halt(); zoomAt([0, 0], -.4); } else if (k === '-') { halt(); zoomAt([0, 0], .4); } else if (k === 'd' || k === 'D') dive(); else if (k === 'u' || k === 'U') rise(); else if (k === 'h' || k === 'H') home(); else if (k === 'Escape') halt(); else return;
   e.preventDefault();
 });
 $('dive').onclick = dive; $('rise').onclick = rise; $('home').onclick = home;
@@ -289,10 +318,17 @@ let held = false; $('depthr').addEventListener('pointerdown', () => held = true)
 $('depthr').oninput = e => { halt(); view.r = HOME.r - e.target.value ** 2 * (HOME.r - DEEPEST); touch(); };
 const setPanel = open => { $('panel').hidden = !open; $('menu').setAttribute('aria-expanded', open); };
 $('menu').onclick = () => setPanel($('panel').hidden);
-const drawPals = () => { $('pals').innerHTML = PALETTES.map(([n, , s], i) => `<button aria-label="${n}" title="${n}" aria-pressed="${i === look.pal}" style="background:linear-gradient(100deg,${s.split(' ').join(',')})"></button>`).join(''); [...$('pals').children].forEach((b, i) => b.onclick = () => { look.pal = i; showLook(); $('pals').children[i].focus(); }); };
-const showLook = () => { for (const k of ['bands', 'shift', 'relief', 'detail']) $(k).value = look[k]; $('cycle').checked = look.cycle; drawPals(); setPalette(); recolour = true; };
+const drawPals = () => { $('pals').innerHTML = PALETTES.map(([n, , s], i) => `<button aria-label="${n}" title="${n}" aria-pressed="${i === look.pal}" ${i === SNOW ? 'class="snow" ' : ''}style="background:linear-gradient(100deg,${i === SNOW ? '#9fd3ea,#fff 35%,#fff 65%,#9fd3ea' : s.split(' ').join(',')})">${i === SNOW ? 'Snowman' : ''}</button>`).join(''); [...$('pals').children].forEach((b, i) => b.onclick = () => { pick(i); showLook(); $('pals').children[i].focus(); }); };
+let turnedBefore = false;
+const setTurn = on => { if (on === look.turn) return; const wide = view.r > HOME.r - 1; look.turn = on; touch(); if (wide) home(); };
+const pick = i => {                         // Snowman stands the set up; leaving it puts the old turn back
+  const was = look.pal === SNOW; look.pal = i;
+  if (i === SNOW && !was) { turnedBefore = look.turn; setTurn(true); } else if (was && i !== SNOW) setTurn(turnedBefore);
+};
+const showLook = () => { $('turn').checked = look.turn; for (const k of ['bands', 'shift', 'relief', 'detail']) $(k).value = look[k]; $('cycle').checked = look.cycle; drawPals(); setPalette(); recolour = true; };
 for (const k of ['bands', 'shift', 'relief']) $(k).oninput = e => { look[k] = +e.target.value; recolour = true; };
 $('detail').oninput = e => { look.detail = +e.target.value; touch(); };
+$('turn').onchange = e => setTurn(e.target.checked);
 $('cycle').onchange = e => look.cycle = e.target.checked;
 
 const L = LANDMARKS, at = (k, mag, dx) => ({ x: parse(L[k][0]), y: parse(L[k][1]), r: dx === undefined ? HOME.r - mag * Math.LOG2E * Math.LN10 : L[k][2] + dx });
@@ -301,16 +337,16 @@ const PLACES = [
   ['Elephant Valley', { x: parse('0.2820'), y: parse('0.0100'), r: -6.6 }, 3],
   ['Seahorse spiral', at('seahorse', 5), 1],
   ['Three-armed star', at('star', 9), 7],
-  ['Hidden copy', at('seahorse-mini40', 0, 1.2), 2],
-  ['Copy in the star', at('star-mini40', 0, 1.6), 5],
-  ['Deeper copy', at('whirl-mini90', 0, 1.4), 4],
-  ['Elephant copy, far down', at('elephant-mini90', 0, 1.4), 0],
+  ['Hidden copy', at('seahorse-mini40', 0, 1.2), 2, 554],
+  ['Copy in the star', at('star-mini40', 0, 1.6), 5, 97],
+  ['Deeper copy', at('whirl-mini90', 0, 1.4), 4, 819],
+  ['Elephant copy, far down', at('elephant-mini90', 0, 1.4), 0, 398],
   ['Spiral at 10¹⁰⁰', at('elephant', 100), 1],
   ['The bottom, 10³⁰⁰', at('star', 300), 7],
 ];
 $('places').innerHTML = PLACES.map(([n, p]) => `<button>${n}<small>${UP10((HOME.r - p.r) * Math.log10(2))}</small></button>`).join('');
 function UP10(l) { return l < 4 ? Math.round(10 ** l).toLocaleString('en') + '×' : '10' + UP(Math.round(l)) + '×'; }
-[...$('places').children].forEach((b, i) => b.onclick = () => { look.pal = PLACES[i][2]; showLook(); flyTo(PLACES[i][1]); if (phone) setPanel(false); });
+[...$('places').children].forEach((b, i) => b.onclick = () => { if (look.pal !== SNOW) look.pal = PLACES[i][2]; showLook(); const [, p, , n] = PLACES[i]; if (n) copy = { x: p.x, y: p.y, ...measure([p.x, p.y], n, F) }; flyTo(PLACES[i][1]); if (phone) setPanel(false); });
 
 /* ---------- Saving and sharing ---------- */
 const pack = v => { const d = Math.max(6, Math.ceil((HOME.r - v.r) * Math.log10(2)) + 5); return `${text(v.x, Math.min(d, 316))} ${text(v.y, Math.min(d, 316))} ${v.r.toFixed(3)}`; };
@@ -322,13 +358,13 @@ const showSaved = () => {
   views.forEach((v, i) => {
     const p = unpack(String(v.at)); if (!p) return; const d = document.createElement('div'), b = document.createElement('button'), im = new Image(), x = document.createElement('button');
     im.src = /^data:image\/jpeg/.test(v.img) ? v.img : ''; im.alt = ''; const label = UP10((HOME.r - p.r) * Math.log10(2)); b.append(im, label); b.setAttribute('aria-label', 'Open view at ' + label);
-    b.onclick = () => { Object.assign(look, v.look); if (!PALETTES[look.pal]) look.pal = 0; showLook(); flyTo(p); if (phone) setPanel(false); };
+    b.onclick = () => { Object.assign(look, { turn: false }, v.look); if (v.copy) copy = { x: parse(v.copy.x), y: parse(v.copy.y), s: v.copy.s, a: v.copy.a }; if (!PALETTES[look.pal]) look.pal = 0; showLook(); flyTo(p); if (phone) setPanel(false); };
     x.className = 'x'; x.innerHTML = '<i>×</i>'; x.setAttribute('aria-label', 'Delete this view'); x.onclick = () => { views.splice(i, 1); store(); showSaved(); }; d.append(b, x); $('saved').append(d);
   });
 };
 $('save').onclick = () => {
   present(); const c = document.createElement('canvas'); c.width = 300; c.height = 200; const s = Math.max(300 / W, 200 / H), w = W * s, h = H * s; c.getContext('2d').drawImage(cv, (300 - w) / 2, (200 - h) / 2, w, h);
-  views.unshift({ at: pack(view), look: { ...look }, img: c.toDataURL('image/jpeg', .8) }); views.splice(24); note(store() ? 'View saved on this device.' : 'This browser blocks storage, so the view lasts until you close the page.'); showSaved();
+  views.unshift({ at: pack(view), look: { ...look }, copy: copy && { x: text(copy.x, 316), y: text(copy.y, 316), s: copy.s, a: copy.a }, img: c.toDataURL('image/jpeg', .8) }); views.splice(24); note(store() ? 'View saved on this device.' : 'This browser blocks storage, so the view lasts until you close the page.'); showSaved();
 };
 $('copy').onclick = async () => { const s = pack(view); try { await navigator.clipboard.writeText(s); note('Location copied.'); } catch { $('goto').value = s; $('goto').select(); note('Copy the selected text in the location box.'); } };
 $('goform').onsubmit = e => { e.preventDefault(); const p = unpack($('goto').value); if (!p) { note('That is not a location. Paste the three numbers from Copy location.'); return; } flyTo(p); if (phone) setPanel(false); };
@@ -337,6 +373,7 @@ const boot = async saved => {
   const raw = Uint8Array.from(atob(ENGINE), c => c.charCodeAt(0));
   blood = (await WebAssembly.instantiate(raw, {})).instance.exports; blood.__wasm_call_ctors();
   const p = saved && saved.at && unpack(saved.at); if (p) { Object.assign(view, p); Object.assign(look, saved.look); }
+  else if (location.hash === '#snowman') { look.pal = SNOW; look.turn = true; Object.assign(view, { x: big(-.55, 0), r: HOME.r + .42 }); }
   setPanel(!phone); showLook(); showSaved(); resize(); new ResizeObserver(resize).observe(cv); requestAnimationFrame(frame);
 };
 const begin = d => boot(d).catch(e => { $('fail').textContent = 'The explorer could not start: ' + e.message; $('fail').hidden = false; });
