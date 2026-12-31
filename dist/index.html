@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BtHqP2shXRns9LmCgDz5SaCr/AIGP6FW1SWmhhzIL08=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DGL2vURcnV4Ihxcx8rqx3Leu6vAM60N4fLXel6tfmWQ=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3CclipPath%20id%3D%22c%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%2F%3E%3C%2FclipPath%3E%3Cg%20clip-path%3D%22url(%23c)%22%3E%3Cpath%20d%3D%22M0%200h32v32H0z%22%20fill%3D%22%231f6f9c%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2218.5%22%20r%3D%2212.5%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M4%2028q12%204.4%2024%200l2%204H2z%22%20fill%3D%22%23d3202f%22%2F%3E%3Cg%20fill%3D%22%2317202b%22%3E%3Ccircle%20cx%3D%2211.2%22%20cy%3D%2217.4%22%20r%3D%221.9%22%2F%3E%3Ccircle%20cx%3D%2220.8%22%20cy%3D%2217.4%22%20r%3D%221.9%22%2F%3E%3Ccircle%20cx%3D%2212.6%22%20cy%3D%2224.6%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2214.2%22%20cy%3D%2225.7%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2226.1%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2217.8%22%20cy%3D%2225.7%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2219.4%22%20cy%3D%2224.6%22%20r%3D%22.65%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M14.8%2019.2v4l9.4-1.6z%22%20fill%3D%22%23f47c20%22%2F%3E%3Cpath%20d%3D%22M4.6%2013a11.4%209.6%200%200%201%2022.8%200z%22%20fill%3D%22%23d3202f%22%2F%3E%3Crect%20x%3D%223%22%20y%3D%2210.6%22%20width%3D%2226%22%20height%3D%224.4%22%20rx%3D%222.2%22%20fill%3D%22%23ffd9dc%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%223.8%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <meta property="og:title" content="How many snowmen can you find?">
@@ -45,11 +45,12 @@ button,input{font:inherit;color:inherit}
 #depth .row{display:flex;align-items:center;margin:6px -14px 0}
 #depth input{flex:1;margin:0 10px}
 #panel{right:0;top:0;bottom:0;width:320px;overflow-y:auto;padding:0 18px 24px}
-#cocoa{display:flex;align-items:center;gap:10px;margin:14px 0 10px;padding:8px 12px;border:2px solid #ffc873;border-radius:12px;background:#4a2618;color:#fff3e0;font-size:14px;line-height:1.4;text-decoration:none}#cocoa span:first-child{font-size:26px;line-height:1}#cocoa b{color:#ffc873;text-decoration:underline;text-underline-offset:3px}#cocoa:hover{background:#5d3220}
+#cocoa{display:flex;align-items:center;gap:10px;margin:14px 0 10px;padding:8px 12px;border:2px solid #ffc873;border-radius:12px;background:#4a2618;color:#fff3e0;font-size:14px;line-height:1.4;text-decoration:none}#cocoa>span:first-child{font-size:26px;line-height:1}#cocoa b{color:#ffc873;text-decoration:underline;text-underline-offset:3px}#cocoa:hover{background:#5d3220}
 #treat{display:flex;margin-top:24px;padding:0 4px;font-size:14px;white-space:nowrap;background:var(--pool);text-align:center}#treat:hover{background:var(--line)}
 #made{margin-top:24px;padding-top:12px;border-top:1px solid rgb(255 255 255/.15);color:var(--mist);font-size:15px}#made p{margin:0}#made a{display:inline-block;padding:4px 0;color:var(--chalk)}
 #panel h3{font-size:17px;font-weight:700;margin:22px 0 8px}
 #about{color:var(--mist);padding-top:58px}
+#pin{position:sticky;top:0;z-index:1;margin:8px -18px 6px;padding:1px 18px 10px;background:var(--deep);box-shadow:0 8px 12px -8px rgb(0 0 0/.5)}#pin h3{margin:10px 0 14px}#pin #cocoa{margin:14px 0 0}
 #menu{right:0;top:0;z-index:2}#menu[aria-expanded=false]:not(:hover){background:rgb(6 40 45/.9)}
 #pals{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 #pals button{height:44px;border:0;padding:0;cursor:pointer}
@@ -85,7 +86,10 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
  #panel{top:auto;height:56vh;width:100%;z-index:2;padding-bottom:calc(var(--depth,150px) + 20px)}
  #about{padding-top:16px}#top h1{font-size:18px}
  #depth{padding-bottom:10px}
+ #pin{padding-bottom:8px}#pin h3{position:absolute;margin:0;height:1px;overflow:hidden;opacity:0}#pin #colours{margin-top:8px}#pals{grid-template-columns:repeat(8,1fr);gap:5px}#pals button{height:36px}
+ #pin #cocoa{margin-top:10px;padding:5px 12px}#cocoa br,#cocoa .cold{display:none}#cocoa>span:first-child{font-size:20px}
 }
+@media(max-height:560px){#pin{position:static}}
 @media(prefers-reduced-motion:reduce){.btn{transition:none}}
 .share {
   width: min(440px, calc(100vw - 24px));
@@ -278,8 +282,8 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
  <button class="btn box" id="menu" aria-expanded="true" aria-controls="panel"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Controls</button>
  <aside class="box" id="panel">
   <p id="about">Each point is a number c. Start at 0, then keep squaring and adding c. Points that stay close forever form the dark set; the colours show how quickly the rest fly away.</p>
-  <h3>Colours</h3><div id="colours"><div id="pals"></div><button class="i" data-for="snowman" aria-label="What counts as a snowman" aria-expanded="false"><i><svg viewBox="0 0 24 24"><path d="M8.6 9.2a3.4 3.4 0 1 1 5.2 2.9c-1.1.7-1.8 1.3-1.8 2.5M12 18v.01"/></svg></i></button></div>
-  <a id="cocoa" href="https://buy.stripe.com/cNidR87o21iG4lm0yB4gg00" target="_blank" rel="noopener noreferrer" aria-label="It’s cold out here. Buy me a hot chocolate? (opens in a new tab)"><span>☕</span><span>It’s cold out here… 🥺<br><b>Buy me a hot chocolate?</b></span></a>
+  <div id="pin"><h3>Colours</h3><div id="colours"><div id="pals"></div><button class="i" data-for="snowman" aria-label="What counts as a snowman" aria-expanded="false"><i><svg viewBox="0 0 24 24"><path d="M8.6 9.2a3.4 3.4 0 1 1 5.2 2.9c-1.1.7-1.8 1.3-1.8 2.5M12 18v.01"/></svg></i></button></div>
+  <a id="cocoa" href="https://buy.stripe.com/cNidR87o21iG4lm0yB4gg00" target="_blank" rel="noopener noreferrer" aria-label="It’s cold out here. Buy me a hot chocolate? (opens in a new tab)"><span>☕</span><span><span class="cold">It’s cold out here… 🥺</span><br><b>Buy me a hot chocolate?</b></span></a></div>
   <div class="s"><span><label for="bands">Bands</label><button class="i" data-for="bands" aria-label="About Bands" aria-expanded="false"><i>i</i></button></span><input type="range" id="bands" min="-2" max="4" step="any"></div>
   <div class="s"><span><label for="shift">Shift</label><button class="i" data-for="shift" aria-label="About Shift" aria-expanded="false"><i>i</i></button></span><input type="range" id="shift" min="0" max="1" step="any"></div>
   <div class="s"><span><label for="relief">Relief</label><button class="i" data-for="relief" aria-label="About Relief" aria-expanded="false"><i>i</i></button></span><input type="range" id="relief" min="0" max="1" step="any"></div>
@@ -1477,6 +1481,7 @@ for (const b of document.querySelectorAll('.i')) {
 }
 $('tip').onpointerenter = () => clearTimeout(tipTimer); $('tip').onpointerleave = e => { if (e.pointerType === 'mouse') leaveTip(); };
 new ResizeObserver(() => $('panel').style.setProperty('--depth', $('depth').offsetHeight + 'px')).observe($('depth'));
+new ResizeObserver(() => { $('panel').style.scrollPaddingTop = $('pin').offsetHeight + 8 + 'px'; }).observe($('pin'));      // tabbing never lands behind the pinned part
 $('panel').addEventListener('scroll', hideTip); addEventListener('resize', hideTip);
 addEventListener('pointerdown', e => { if (tipFor && !$('tip').contains(e.target) && !tipFor.contains(e.target)) hideTip(); }, true);
 $('panel').addEventListener('focusout', e => { if (tipFor && e.relatedTarget && !$('tip').contains(e.relatedTarget) && e.relatedTarget !== tipFor) hideTip(); });

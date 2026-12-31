@@ -396,6 +396,7 @@ for (const b of document.querySelectorAll('.i')) {
 }
 $('tip').onpointerenter = () => clearTimeout(tipTimer); $('tip').onpointerleave = e => { if (e.pointerType === 'mouse') leaveTip(); };
 new ResizeObserver(() => $('panel').style.setProperty('--depth', $('depth').offsetHeight + 'px')).observe($('depth'));
+new ResizeObserver(() => { $('panel').style.scrollPaddingTop = $('pin').offsetHeight + 8 + 'px'; }).observe($('pin'));      // tabbing never lands behind the pinned part
 $('panel').addEventListener('scroll', hideTip); addEventListener('resize', hideTip);
 addEventListener('pointerdown', e => { if (tipFor && !$('tip').contains(e.target) && !tipFor.contains(e.target)) hideTip(); }, true);
 $('panel').addEventListener('focusout', e => { if (tipFor && e.relatedTarget && !$('tip').contains(e.relatedTarget) && e.relatedTarget !== tipFor) hideTip(); });
