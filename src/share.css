@@ -56,7 +56,15 @@
 .share .share-copy:focus-visible { outline-color: var(--chalk); }
 .share .share-status { min-height: 1.45em; font-weight: 600; }
 .share .share-warn { color: var(--coral); font-weight: 600; }
-.share .share-treat a { color: var(--chalk); font-weight: 600; }
+.share .share-treat { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 2px solid #ffc873; border-radius: 12px; background: #4a2618; color: #fff3e0; font-size: 17px; font-weight: 600; line-height: 1.45; }
+.share .share-treat[hidden] { display: none; }
+.share .share-treat p { margin: 0; }
+.share .share-treat a { color: #ffc873; text-underline-offset: 3px; }
+.share .share-cup { flex: none; font-size: 38px; line-height: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .share .share-treat { animation: treat .45s ease-out; }
+  @keyframes treat { from { opacity: 0; transform: scale(.94); } }
+}
 .share .share-warn:empty { display: none; }
 .share textarea[aria-invalid=true] { border-color: var(--coral); }
 .share button:disabled { opacity: .45; cursor: not-allowed; }

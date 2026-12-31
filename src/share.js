@@ -27,7 +27,7 @@ const openShare = ({ getState, onOpen }) => {
       <button type="button" class="share-preview">Preview</button>
     </div>
     <p class="share-status" role="status"></p>
-    <p class="share-treat" hidden>It’s cold out here… 🥺 Send the creator a <a href="https://buy.stripe.com/cNidR87o21iG4lm0yB4gg00" target="_blank" rel="noopener noreferrer" aria-label="hot chocolate (opens in a new tab)">hot chocolate</a> or two? ☕</p>`;
+    <div class="share-treat" hidden><span class="share-cup" aria-hidden="true">☕</span><p>It’s cold out here… 🥺<br>Send the creator a <a href="https://buy.stripe.com/cNidR87o21iG4lm0yB4gg00" target="_blank" rel="noopener noreferrer" aria-label="hot chocolate (opens in a new tab)">hot chocolate</a> or two?</p></div>`;
   const find = q => dialog.querySelector(q);
   const text = find('textarea'), upright = find('[type=checkbox]'), link = find('#share-link'), status = find('.share-status');
   let state = getState({ upright: upright.checked });

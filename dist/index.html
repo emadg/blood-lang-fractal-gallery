@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-urmmbbo7OrUw5Bb9cG/Q2iVLxLZImumM/3tHoIGZn4o=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BtHqP2shXRns9LmCgDz5SaCr/AIGP6FW1SWmhhzIL08=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3CclipPath%20id%3D%22c%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%2F%3E%3C%2FclipPath%3E%3Cg%20clip-path%3D%22url(%23c)%22%3E%3Cpath%20d%3D%22M0%200h32v32H0z%22%20fill%3D%22%231f6f9c%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2218.5%22%20r%3D%2212.5%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M4%2028q12%204.4%2024%200l2%204H2z%22%20fill%3D%22%23d3202f%22%2F%3E%3Cg%20fill%3D%22%2317202b%22%3E%3Ccircle%20cx%3D%2211.2%22%20cy%3D%2217.4%22%20r%3D%221.9%22%2F%3E%3Ccircle%20cx%3D%2220.8%22%20cy%3D%2217.4%22%20r%3D%221.9%22%2F%3E%3Ccircle%20cx%3D%2212.6%22%20cy%3D%2224.6%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2214.2%22%20cy%3D%2225.7%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2226.1%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2217.8%22%20cy%3D%2225.7%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2219.4%22%20cy%3D%2224.6%22%20r%3D%22.65%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M14.8%2019.2v4l9.4-1.6z%22%20fill%3D%22%23f47c20%22%2F%3E%3Cpath%20d%3D%22M4.6%2013a11.4%209.6%200%200%201%2022.8%200z%22%20fill%3D%22%23d3202f%22%2F%3E%3Crect%20x%3D%223%22%20y%3D%2210.6%22%20width%3D%2226%22%20height%3D%224.4%22%20rx%3D%222.2%22%20fill%3D%22%23ffd9dc%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%223.8%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <meta property="og:title" content="How many snowmen can you find?">
@@ -144,7 +144,15 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
 .share .share-copy:focus-visible { outline-color: var(--chalk); }
 .share .share-status { min-height: 1.45em; font-weight: 600; }
 .share .share-warn { color: var(--coral); font-weight: 600; }
-.share .share-treat a { color: var(--chalk); font-weight: 600; }
+.share .share-treat { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 2px solid #ffc873; border-radius: 12px; background: #4a2618; color: #fff3e0; font-size: 17px; font-weight: 600; line-height: 1.45; }
+.share .share-treat[hidden] { display: none; }
+.share .share-treat p { margin: 0; }
+.share .share-treat a { color: #ffc873; text-underline-offset: 3px; }
+.share .share-cup { flex: none; font-size: 38px; line-height: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .share .share-treat { animation: treat .45s ease-out; }
+  @keyframes treat { from { opacity: 0; transform: scale(.94); } }
+}
 .share .share-warn:empty { display: none; }
 .share textarea[aria-invalid=true] { border-color: var(--coral); }
 .share button:disabled { opacity: .45; cursor: not-allowed; }
@@ -542,7 +550,7 @@ const openShare = ({ getState, onOpen }) => {
       <button type="button" class="share-preview">Preview</button>
     </div>
     <p class="share-status" role="status"></p>
-    <p class="share-treat" hidden>It’s cold out here… 🥺 Send the creator a <a href="https://buy.stripe.com/cNidR87o21iG4lm0yB4gg00" target="_blank" rel="noopener noreferrer" aria-label="hot chocolate (opens in a new tab)">hot chocolate</a> or two? ☕</p>`;
+    <div class="share-treat" hidden><span class="share-cup" aria-hidden="true">☕</span><p>It’s cold out here… 🥺<br>Send the creator a <a href="https://buy.stripe.com/cNidR87o21iG4lm0yB4gg00" target="_blank" rel="noopener noreferrer" aria-label="hot chocolate (opens in a new tab)">hot chocolate</a> or two?</p></div>`;
   const find = q => dialog.querySelector(q);
   const text = find('textarea'), upright = find('[type=checkbox]'), link = find('#share-link'), status = find('.share-status');
   let state = getState({ upright: upright.checked });
