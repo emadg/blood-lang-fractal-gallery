@@ -349,7 +349,7 @@ addEventListener('keydown', e => {
 $('dive').onclick = dive; $('rise').onclick = rise; $('home').onclick = home;
 let held = false; $('depthr').addEventListener('pointerdown', () => held = true); addEventListener('pointerup', () => held = false);
 $('depthr').oninput = e => { halt(); view.r = HOME.r - e.target.value ** 2 * (HOME.r - DEEPEST); touch(); };
-const setPanel = open => { $('panel').hidden = !open; $('menu').setAttribute('aria-expanded', open); };
+const setPanel = open => { hideTip(); $('panel').hidden = !open; $('menu').setAttribute('aria-expanded', open); };
 $('menu').onclick = () => setPanel($('panel').hidden);
 const drawPals = () => { $('pals').innerHTML = PALETTES.map(([n, , s], i) => `<button aria-label="${n}" title="${n}" aria-pressed="${i === look.pal}" ${i === SNOW ? 'class="snow" ' : ''}style="background:linear-gradient(100deg,${i === SNOW ? '#9fd3ea,#fff 35%,#fff 65%,#9fd3ea' : s.split(' ').join(',')})">${i === SNOW ? 'Snowman' : ''}</button>`).join(''); [...$('pals').children].forEach((b, i) => b.onclick = () => { pick(i); showLook(); $('pals').children[i].focus(); }); };
 const pick = i => {                         // Snowman stands the set up; leaving it lays it down again
@@ -359,6 +359,36 @@ const pick = i => {                         // Snowman stands the set up; leavin
 const showLook = () => { for (const k of ['bands', 'shift', 'relief', 'detail']) $(k).value = look[k]; $('cycle').checked = look.cycle; drawPals(); setPalette(); tally(); recolour = true; };
 for (const k of ['bands', 'shift', 'relief']) $(k).oninput = e => { look[k] = +e.target.value; recolour = true; };
 $('detail').oninput = e => { look.detail = +e.target.value; touch(); };
+// Short explanations behind the (i) buttons, each with a Wikipedia article. They open on hover, tap or Enter.
+const ABOUT = {
+  bands: ['How many times the colours repeat from the outside to the edge of the set. More bands show finer steps.', 'Color gradient'],
+  shift: ['Slides the colours along, so a different colour lands on each part of the picture.', 'Color gradient'],
+  relief: ['Lights the picture from one side, as if it had hills and valleys. At zero it looks flat.', 'Terrain cartography'],
+  detail: ['How many steps each point gets before it counts as inside the set. More steps draw thin parts better, but take longer.', 'Plotting algorithms for the Mandelbrot set'],
+  cycle: ['Keeps moving the colours by itself, so they seem to flow. The shape stays still.', 'Color cycling'],
+  angle: ['Turns the whole picture around the middle of the screen. Stand upright does it for you.', 'Rotation (mathematics)'],
+};
+let tipFor = null, tipTimer = 0;
+const hideTip = () => { clearTimeout(tipTimer); if (tipFor) tipFor.setAttribute('aria-expanded', 'false'); tipFor = null; $('tip').hidden = true; };
+const showTip = b => {
+  if (tipFor === b) { clearTimeout(tipTimer); return; } hideTip(); tipFor = b; b.setAttribute('aria-expanded', 'true');
+  const [words, article] = ABOUT[b.dataset.for], tip = $('tip'); $('tiptext').textContent = words; $('tiplink').textContent = 'Wikipedia: ' + article; $('tiplink').href = 'https://en.wikipedia.org/wiki/' + article.replace(/ /g, '_'); $('tiplink').setAttribute('aria-label', `Wikipedia: ${article} (opens in a new tab)`);
+  b.after(tip); tip.hidden = false;         // next in the tab order
+  const at = b.getBoundingClientRect(), { width: w, height: h } = tip.getBoundingClientRect(), box = $('depth').getBoundingClientRect();
+  const floor = box.right > $('panel').getBoundingClientRect().left ? box.top : innerHeight;      // on phones the depth box covers the bottom of the panel
+  tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, at.left + at.width / 2 - w / 2)) + 'px'; tip.style.top = (at.bottom + h > floor - 8 ? at.top - h + 6 : at.bottom - 6) + 'px';
+};
+const leaveTip = () => { clearTimeout(tipTimer); tipTimer = setTimeout(hideTip, 250); };
+for (const b of document.querySelectorAll('.i')) {
+  b.onpointerenter = e => { if (e.pointerType === 'mouse') showTip(b); }; b.onpointerleave = e => { if (e.pointerType === 'mouse') leaveTip(); };
+  b.onclick = e => { if (e.pointerType === 'mouse') showTip(b); else if (tipFor === b) hideTip(); else showTip(b); };
+}
+$('tip').onpointerenter = () => clearTimeout(tipTimer); $('tip').onpointerleave = e => { if (e.pointerType === 'mouse') leaveTip(); };
+new ResizeObserver(() => $('panel').style.setProperty('--depth', $('depth').offsetHeight + 'px')).observe($('depth'));
+$('panel').addEventListener('scroll', hideTip); addEventListener('resize', hideTip);
+addEventListener('pointerdown', e => { if (tipFor && !$('tip').contains(e.target) && !tipFor.contains(e.target)) hideTip(); }, true);
+$('panel').addEventListener('focusout', e => { if (tipFor && e.relatedTarget && !$('tip').contains(e.relatedTarget) && e.relatedTarget !== tipFor) hideTip(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && tipFor) { const b = tipFor; if ($('tip').contains(document.activeElement)) b.focus(); hideTip(); e.stopImmediatePropagation(); } }, true);
 $('angle').oninput = e => { spin = null; look.a = whole(+e.target.value); touch(); };
 $('quarter').onclick = () => turnTo((spin ? spin.from + spin.by : look.a) + 90); $('upright').onclick = () => turnTo(uprightOf(dressed()));
 $('cycle').onchange = e => look.cycle = e.target.checked;
