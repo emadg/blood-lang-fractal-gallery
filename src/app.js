@@ -412,7 +412,7 @@ const openLink = async hash => {
   const got = await decodeShare(hash); if (!got) { note('This share link is damaged, so it could not be opened.'); return false; }
   const { look: l, copy: c } = got.state; let { x, y, r } = got.state;
   halt(); spin = null; Object.assign(look, l); copy = c; setPanel(false); if (party) party.stop();
-  party = startParty({ host: $('room'), message: got.message, onClose: () => { party = null; } });
+  party = startParty({ host: $('room'), message: rude(got.message) ? '' : got.message, onClose: () => { party = null; } });
   // Frame the shared spot in the space the card leaves free.
   const { width: w, height: h } = $('room').getBoundingClientRect(), taken = Math.min(h * .45, document.querySelector('.party').getBoundingClientRect().bottom), small = Math.min(w, h);
   r = clampR(r + Math.log2(small / Math.min(w, h - taken))); const e = Math.floor(r), [dx, dy] = toPlane([0, taken / small]), k = 2 ** (r - e); x += big(dx * k, e); y += big(dy * k, e);

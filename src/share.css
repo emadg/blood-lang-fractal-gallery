@@ -55,3 +55,7 @@
 .share :focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
 .share .share-copy:focus-visible { outline-color: var(--chalk); }
 .share .share-status { min-height: 1.45em; font-weight: 600; }
+.share .share-warn { color: var(--coral); font-weight: 600; }
+.share .share-warn:empty { display: none; }
+.share textarea[aria-invalid=true] { border-color: var(--coral); }
+.share button:disabled { opacity: .45; cursor: not-allowed; }

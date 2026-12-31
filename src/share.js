@@ -10,8 +10,9 @@ const openShare = ({ getState, onOpen }) => {
       <button type="button" class="share-close" aria-label="Close">×</button>
     </div>
     <label for="share-message">Your message (optional)</label>
-    <textarea id="share-message" rows="4" aria-describedby="share-count share-note"></textarea>
+    <textarea id="share-message" rows="4" aria-describedby="share-count share-warn share-note"></textarea>
     <p id="share-count" class="share-quiet"></p>
+    <p class="share-warn" id="share-warn" role="alert"></p>
     <p id="share-note" class="share-quiet">Whoever opens the link sees a Happy New Year 2027 greeting with your message. The link scrambles the message but does not keep it secret.</p>
     <label class="share-check"><input type="checkbox" checked>Stand it upright</label>
     <label for="share-link">Link</label>
@@ -30,6 +31,11 @@ const openShare = ({ getState, onOpen }) => {
     const mine = ++turn;
     find('#share-count').textContent = `${200 - [...text.value].length} characters left`;
     status.textContent = '';
+    const bad = rude(text.value), warn = 'This message has a word or phrase that can’t be shared. Change it to get your link.';
+    if (find('.share-warn').textContent !== (bad ? warn : '')) find('.share-warn').textContent = bad ? warn : '';
+    text.setAttribute('aria-invalid', bad);
+    find('.share-copy').disabled = find('.share-preview').disabled = bad;
+    if (bad) { hash = link.value = ''; return; }
     const made = await encodeShare({ state, message: text.value });
     if (mine === turn) { hash = made; link.value = location.href.split('#')[0] + hash; }
   };

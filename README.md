@@ -8,7 +8,8 @@ snowman, with falling snow.
 
 "Share with a message" makes a link that opens at the same place, turned the same way, with a New Year
 greeting, the sender's message and fireworks. The link holds everything after the `#`, so there is no
-server. The message is compressed and scrambled, not encrypted. `node --test tools/check-links.mjs`
+server. The message is compressed and scrambled, not encrypted. A word filter (`src/words.js`)
+blocks rude messages when a link is made and hides them when one is opened. `node --test tools/check-links.mjs`
 tests the link format.
 
 The site at https://snowman.emadgohari.com opens in the Snowman theme. To update it, run the
