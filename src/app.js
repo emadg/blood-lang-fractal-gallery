@@ -359,8 +359,9 @@ const pick = i => {                         // Snowman stands the set up; leavin
 const showLook = () => { for (const k of ['bands', 'shift', 'relief', 'detail']) $(k).value = look[k]; $('cycle').checked = look.cycle; drawPals(); setPalette(); tally(); recolour = true; };
 for (const k of ['bands', 'shift', 'relief']) $(k).oninput = e => { look[k] = +e.target.value; recolour = true; };
 $('detail').oninput = e => { look.detail = +e.target.value; touch(); };
-// Short explanations behind the (i) buttons, each with a Wikipedia article. They open on hover, tap or Enter.
+// Short explanations behind the (i) and ? buttons, each with a Wikipedia article. They open on hover, tap or Enter.
 const ABOUT = {
+  snowman: ['A proper snowman is a tiny copy of the whole set: a heart-shaped body, a round head and two hands. Round bulbs on their own don’t count.', 'Mandelbrot set'],
   bands: ['How many times the colours repeat from the outside to the edge of the set. More bands show finer steps.', 'Color gradient'],
   shift: ['Slides the colours along, so a different colour lands on each part of the picture.', 'Color gradient'],
   relief: ['Lights the picture from one side, as if it had hills and valleys. At zero it looks flat.', 'Terrain cartography'],

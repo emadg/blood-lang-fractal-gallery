@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-h0vdQvi8u7NnOYAB3BzmwPV+0JgGGjeW08Tap7DbNg0=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-51KmUA2hGbcFwT+INsgYpyaEGqVm9puFoE/sqrlk6OE=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mandelbrot explorer</title>
@@ -42,7 +42,8 @@ button,input{font:inherit;color:inherit}
 #menu{right:0;top:0;z-index:2}#menu[aria-expanded=false]:not(:hover){background:rgb(6 40 45/.9)}
 #pals{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 #pals button{height:44px;border:0;padding:0;cursor:pointer}
-#pals .snow{grid-column:1/-1;font-weight:700;color:#12304d;text-shadow:0 0 6px #fff,0 0 6px #fff}
+#colours{position:relative}#colours .i{position:absolute;right:0;bottom:0}
+#pals .snow{grid-column:1/-1;margin-right:42px;font-weight:700;color:#12304d;text-shadow:0 0 6px #fff,0 0 6px #fff}
 #pals button[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--deep),0 0 0 3px var(--chalk)}
 .s{display:grid;grid-template-columns:104px 1fr;align-items:center;min-height:44px}
 .c{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
@@ -251,7 +252,7 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
  <button class="btn box" id="menu" aria-expanded="true" aria-controls="panel"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Controls</button>
  <aside class="box" id="panel">
   <p id="about">Each point is a number c. Start at 0, then keep squaring and adding c. Points that stay close forever form the dark set; the colours show how quickly the rest fly away.</p>
-  <h3>Colours</h3><div id="pals"></div>
+  <h3>Colours</h3><div id="colours"><div id="pals"></div><button class="i" data-for="snowman" aria-label="What counts as a snowman" aria-expanded="false"><i>?</i></button></div>
   <div class="s"><span><label for="bands">Bands</label><button class="i" data-for="bands" aria-label="About Bands" aria-expanded="false"><i>i</i></button></span><input type="range" id="bands" min="-2" max="4" step="any"></div>
   <div class="s"><span><label for="shift">Shift</label><button class="i" data-for="shift" aria-label="About Shift" aria-expanded="false"><i>i</i></button></span><input type="range" id="shift" min="0" max="1" step="any"></div>
   <div class="s"><span><label for="relief">Relief</label><button class="i" data-for="relief" aria-label="About Relief" aria-expanded="false"><i>i</i></button></span><input type="range" id="relief" min="0" max="1" step="any"></div>
@@ -1311,8 +1312,9 @@ const pick = i => {                         // Snowman stands the set up; leavin
 const showLook = () => { for (const k of ['bands', 'shift', 'relief', 'detail']) $(k).value = look[k]; $('cycle').checked = look.cycle; drawPals(); setPalette(); tally(); recolour = true; };
 for (const k of ['bands', 'shift', 'relief']) $(k).oninput = e => { look[k] = +e.target.value; recolour = true; };
 $('detail').oninput = e => { look.detail = +e.target.value; touch(); };
-// Short explanations behind the (i) buttons, each with a Wikipedia article. They open on hover, tap or Enter.
+// Short explanations behind the (i) and ? buttons, each with a Wikipedia article. They open on hover, tap or Enter.
 const ABOUT = {
+  snowman: ['A proper snowman is a tiny copy of the whole set: a heart-shaped body, a round head and two hands. Round bulbs on their own don’t count.', 'Mandelbrot set'],
   bands: ['How many times the colours repeat from the outside to the edge of the set. More bands show finer steps.', 'Color gradient'],
   shift: ['Slides the colours along, so a different colour lands on each part of the picture.', 'Color gradient'],
   relief: ['Lights the picture from one side, as if it had hills and valleys. At zero it looks flat.', 'Terrain cartography'],
