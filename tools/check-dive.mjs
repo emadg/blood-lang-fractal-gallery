@@ -2,7 +2,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 const t = p => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
 const need = t('app.js').split('\n').filter(l => /^const (F|shl|big|num) ?=/.test(l)).join('\n').replace(', DEEPEST = -1000', '');
-const { F, big, settle, field, centre, sizeOf, findCopy, copyHere } = new Function(`${need}\nconst DEEPEST = -1000;\n${t('dive.js')}\nreturn { F, big, settle, field, centre, sizeOf, findCopy, copyHere };`)();
+const { F, big, settle, field, centre, sizeOf, findCopy, copyHere, copyClicked } = new Function(`${need}\nconst DEEPEST = -1000;\n${t('dive.js')}\nreturn { F, big, settle, field, centre, sizeOf, findCopy, copyHere, copyClicked };`)();
 const nucleus = (x, y, n, P = 200) => { const f = field(P), sh = BigInt(F - P); return settle(centre(f, [big(x, 0) >> sh, big(y, 0) >> sh], n, 12 - P)); };
 test('tells snowmen from round bulbs', () => {
   for (const [x, y, n] of [[0, 0, 1], [-1.7549, 0, 3], [-.1565, 1.0323, 4], [-1.9408, 0, 4]]) assert.ok(settle(sizeOf(nucleus(x, y, n), n, 200)), `${x} ${y} is a snowman`);
@@ -16,4 +16,12 @@ test('finds one snowman inside another, six times over', () => {
   const spots = []; for (let i = -9; i <= 9; i++) for (let j = -9; j <= 9; j++) spots.push([i / 11 + .013, j / 11 + .007]);
   let v = { x: big(-.65, 0), y: 0n, r: .38 };
   for (let k = 0; k < 6; k++) { const got = settle(findCopy(v, spots), 9000); assert.ok(got, `nothing at depth ${k}`); assert.ok(got.s < v.r - 4 && got.s >= v.r - Math.max(24, -1.2 * v.r)); v = { x: got.x, y: got.y, r: got.s + 1.4 }; }
+});
+test('a click finds a snowman only where one was clicked', () => {
+  const here = (x, y, r) => ({ x: big(x, 0), y: big(y, 0), r }), hit = (v, q) => settle(copyClicked(v, q), 9000);
+  for (const q of [[0, 0], [-.3, .1], [-.6, 0]]) assert.ok(hit(here(-1.7549, 0, -5.2), q), 'body or head at ' + q);      // the big copy
+  assert.equal(hit(here(-1.7549, 0, -5.2), [.9, .9]), null);                                                            // empty space
+  assert.equal(hit(here(-.6646106, -.3294943, -4.301), [-.35, .2]), null);                                              // a round bulb
+  const c = nucleus(-1.7549, 0, 3), v = { x: c[0] << BigInt(F - 200), y: c[1] << BigInt(F - 200), r: -3 }; assert.ok(hit(v, [0, 0]));      // small on screen
+  assert.equal(hit({ ...v, r: 1 }, [0, 0]), null);                                                                      // too small to see
 });

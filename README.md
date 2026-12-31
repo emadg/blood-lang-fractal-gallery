@@ -18,6 +18,7 @@ The site at https://snowman.emadgohari.com opens in the Snowman theme. To update
 
 The page counts the different snowmen you find, on your own device only. A snowman is a true small copy
 of the whole set, with a heart-shaped body, a head and two hands; round bulbs do not count.
+When Dive takes too long to find one, it asks for help: click a shape and the page checks that one only.
 
 - `engine/`: Blood code that computes one high-precision orbit per view, compiled to `engine.wasm`.
   It also supports four other fractal families that the page does not use yet.

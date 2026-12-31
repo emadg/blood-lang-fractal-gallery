@@ -193,12 +193,13 @@ const dressNearby = () => {                 // uses the sample just read back
 // Snowmen found: each tiny one counts once, on this device. A snowman is known by its place, to a quarter of its size.
 let met = new Set(); try { met = new Set(JSON.parse(localStorage.getItem('snowmen')) || []); } catch { }
 const tally = () => { $('found').hidden = look.pal !== SNOW; $('found').textContent = met.size ? `⛄ Snowmen found: ${met.size.toLocaleString('en')}` : '⛄ How many snowmen can you find? Press Dive.'; };
-const count = () => {
-  const c = dressed(); if (c === WHOLE || view.r > c.s + 4) return;
+const count = clicked => {                  // true if it is a new one
+  const c = dressed(); if (c === WHOLE || (!clicked && view.r > c.s + 4)) return false;
   const cut = BigInt(F + Math.round(c.s) - 2), at = [c.x, c.y].map(v => (v + (1n << cut - 1n) >> cut).toString(36)).join(), had = met.size;
   let h = 7, k = 11; for (const ch of at) { h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193); k = Math.imul(k ^ ch.charCodeAt(0), 0x5bd1e995) ^ k >>> 15; }
-  met.add((h >>> 0).toString(36) + (k >>> 0).toString(36)); if (met.size === had) return;
+  met.add((h >>> 0).toString(36) + (k >>> 0).toString(36)); if (met.size === had) return false;
   tally(); try { localStorage.setItem('snowmen', JSON.stringify([...met])); } catch { }
+  return true;
 };
 const measure = (c, n) => settle(sizeOf(c, n, F));
 
@@ -223,7 +224,7 @@ const unit = e => { const b = cv.getBoundingClientRect(), m = Math.min(b.width, 
 const move = (dx, dy) => { const e = Math.floor(view.r), m = 2 ** (view.r - e); view.x += big(dx * m, e); view.y += big(dy * m, e); const lim = 3n * ONE; for (const k of ['x', 'y']) view[k] = view[k] > lim ? lim : view[k] < -lim ? -lim : view[k]; touch(); };
 const zoomAt = (q, step) => { const r = clampR(view.r + step), k = 1 - 2 ** (r - view.r); move(q[0] * k, q[1] * k); view.r = r; touch(); };
 let hunt = null;                            // a search for a copy, run a little in every frame
-const halt = () => { flight = null; hunt = null; if ($('note').textContent === LOOKING) $('note').hidden = true; moving = 0; sync(); };
+const halt = () => { flight = null; hunt = null; if (/…$/.test($('note').textContent)) $('note').hidden = true; moving = 0; sync(); };
 const flyTo = (to, pace) => {
   halt(); to = { x: to.x, y: to.y, r: clampR(to.r) };
   const dx = to.x - view.x, dy = to.y - view.y, gap = Math.max(dx ? bits(dx) : -2000, dy ? bits(dy) : -2000);
@@ -284,33 +285,59 @@ const readout = () => {
 };
 
 /* ---------- Controls ---------- */
-let noteTimer; const note = t => { $('note').textContent = t; $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => $('note').hidden = true, 4200); };
-const sync = () => { $('dive').setAttribute('aria-pressed', !!(hunt || flight && flight.dive)); $('rise').setAttribute('aria-pressed', moving < 0); };
-const LOOKING = 'Looking for a hidden copy…';
+let noteTimer; const note = (t, ms = 4200) => { $('note').textContent = t; $('note').hidden = false; clearTimeout(noteTimer); noteTimer = setTimeout(() => $('note').hidden = true, ms); };
+const sync = () => { $('dive').setAttribute('aria-pressed', !!(hunt && hunt.dive || flight && flight.dive)); $('rise').setAttribute('aria-pressed', moving < 0); };
+let helping = null;                         // the depth at which Dive last gave up and asked for help
 const dive = () => {
-  if (hunt || flight && flight.dive) { halt(); return; } halt(); if (!shown) return;
+  if (hunt && hunt.dive || flight && flight.dive) { halt(); return; } halt(); if (!shown) return;
   sampleSlot(shown); const all = cells().filter(c => c[0] >= 0 && c[2] < .85), spots = all.sort(() => Math.random() - .5).slice(0, 300).map(c => c[1]);
-  hunt = { it: findCopy({ ...view }, spots), born: performance.now() }; sync();
+  hunt = { it: findCopy({ ...view }, spots), born: performance.now(), dive: true, late: 5000, say: 'Looking for a hidden copy…', then: dived }; sync();
 };
-const seek = () => {
-  const end = performance.now() + 9, late = performance.now() - hunt.born; let r; do r = hunt.it.next(); while (!r.done && performance.now() < end);
-  if (!r.done && late < 14000) { if (late > 600) note(LOOKING); return; }
-  const to = r.done && r.value; log('dive', late, to && to.s); halt();
-  if (!to) { note('No hidden copy found here. Move so the colourful edge of the set is near the middle, then dive again.'); return; }
-  copy = to; flyTo({ x: to.x, y: to.y, r: to.s + 1.4 }, 2.6); if (look.pal === SNOW) turnTo(uprightOf(copy), .8); sync();
+const seek = () => {                        // carry on with the search for part of a frame
+  const h = hunt, end = performance.now() + 9, time = performance.now() - h.born; let r; do r = h.it.next(); while (!r.done && performance.now() < end);
+  if (!r.done && time < h.late) { if (time > 600) note(h.say); return; }
+  const to = r.done && r.value; log(h.dive ? 'dive' : 'click', time, to && to.s); halt(); h.then(to, !r.done);
+};
+const dived = to => {
+  if (to) { copy = to; flyTo({ x: to.x, y: to.y, r: to.s + 1.4 }, 2.6); if (look.pal === SNOW) turnTo(uprightOf(copy), .8); sync(); return; }
+  if (look.pal === SNOW) { helping = view.r; note('I can’t find any more down here. Can you help? Click anything that looks like a snowman.', 10000); }
+  else note('No hidden copy found here. Move so the colourful edge of the set is near the middle, then dive again.');
+};
+// A click on an undressed shape: check whether it is a snowman, and dress it if so. Clicks on the background only
+// get an answer after Dive has asked for help, and shapes too small to recognise are never matched.
+const REACH = 24, SMALLEST = 10;            // in pixels of the page: how far off a click may be, and the least body-to-head distance
+const insideNear = ev => {                  // nearest inside pixel to a click, and how much inside there is around it
+  const j = shown, b = cv.getBoundingClientRect(), s = j.w / b.width, cx = (ev.clientX - b.left) * s, cy = (b.bottom - ev.clientY) * s, n = Math.ceil(REACH * s), x0 = Math.max(0, Math.floor(cx) - n), y0 = Math.max(0, Math.floor(cy) - n), w = Math.min(j.w, x0 + 2 * n + 1) - x0, h = Math.min(j.h, y0 + 2 * n + 1) - y0; if (w < 1 || h < 1) return null;
+  const data = new Uint32Array(w * h * 4), mu = new Float32Array(data.buffer); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, j.slot.fbs[0]); gl.readPixels(x0, y0, w, h, gl.RGBA_INTEGER, gl.UNSIGNED_INT, data);
+  let best = null, near = n, area = 0; for (let i = 0; i < w * h; i++) { if (!(mu[i * 4] < 0 && mu[i * 4] > -1.5)) continue; area++; const x = x0 + i % w + .5, y = y0 + Math.floor(i / w) + .5, d = Math.hypot(x - cx, y - cy); if (d < near) { near = d; best = [x, y]; } }
+  const m = Math.min(j.w, j.h) / 2; return best && { q: toPlane([(best[0] - j.w / 2) / m, (best[1] - j.h / 2) / m]), area: area / s / s };
+};
+const clicked = ev => {
+  if (look.pal !== SNOW || !shown || shown.coarse || shown.version !== version) return;
+  const inside = insideNear(ev), q = inside ? inside.q : unit(ev), half = Math.min(cv.clientWidth, cv.clientHeight) / 2;
+  const asked = helping !== null && Math.abs(view.r - helping) < 8, e = Math.floor(view.r), k = 2 ** (view.r - e), off = c => Math.hypot(num(view.x - c.x, e) + q[0] * k, num(view.y - c.y, e) + q[1] * k) / 2 ** (c.s - e);
+  const x = num(view.x, 0) + q[0] * 2 ** view.r, y = num(view.y, 0) + q[1] * 2 ** view.r, p = (x - .25) ** 2 + y * y;
+  if (p * (p + x - .25) < y * y / 4 || (x + 1) ** 2 + y * y < 1 / 16) return;      // on the big snowman itself
+  if (copy && bodyAt(view)[4] && off(copy) < 1.4) return;                         // on one that is already dressed
+  if (!inside || inside.area < SMALLEST ** 2 * .8) { if (inside || asked) note('That’s too small to tell. Zoom in closer first.'); return; }
+  hunt = { it: copyClicked({ ...view }, q, REACH / half, Math.log2(SMALLEST / half)), born: performance.now(), late: 15000, say: 'Checking whether that is a snowman…', then: (got, tooSlow) => {
+    if (!got) { note(tooSlow ? 'That one is too deep for me to check. Try another.' : 'That isn’t a snowman. Look for a round head on a heart-shaped body.'); return; }
+    copy = got; recolour = true; helping = null; note(count(true) ? 'You found a snowman! ⛄' : 'That’s a snowman you’ve met before. ⛄');
+  } };
 };
 const rise = () => { const was = moving; halt(); if (!was) { moving = -1; sync(); } };
 const STANDING = { ...HOME, x: big(-.55, 0), r: HOME.r + .42 };
 const home = () => { const up = look.pal === SNOW; flyTo(up ? STANDING : HOME); turnTo(up ? 90 : 0); };
 const pts = new Map(); let pinch = null;
-cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, unit(e)); pinch = null; halt(); });
+let press = null;                           // a press that may turn out to be a click
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); press = pts.size || flight || moving || e.button ? null : { x: e.clientX, y: e.clientY, t: performance.now() }; pts.set(e.pointerId, unit(e)); pinch = null; halt(); });
 cv.addEventListener('pointermove', e => {
-  if (!pts.has(e.pointerId)) return; const old = pts.get(e.pointerId), q = unit(e); pts.set(e.pointerId, q);
+  if (!pts.has(e.pointerId)) return; if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5) return; press = null; const old = pts.get(e.pointerId), q = unit(e); pts.set(e.pointerId, q);
   if (pts.size === 1) { move(old[0] - q[0], old[1] - q[1]); return; }
   const [a, b] = [...pts.values()], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d = Math.max(.02, Math.hypot(a[0] - b[0], a[1] - b[1]));
   if (pinch) { move(pinch.mid[0] - mid[0], pinch.mid[1] - mid[1]); zoomAt(mid, Math.log2(pinch.d / d)); } pinch = { mid, d };
 });
-for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, e => { pts.delete(e.pointerId); pinch = null; });
+for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, e => { pts.delete(e.pointerId); pinch = null; if (press && t === 'pointerup' && performance.now() - press.t < 500) clicked(e); press = null; });
 cv.addEventListener('wheel', e => { e.preventDefault(); if (flight || moving) halt(); const d = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1); zoomAt(unit(e), Math.max(-1.2, Math.min(1.2, d * (e.ctrlKey ? .012 : .0035)))); }, { passive: false });
 cv.addEventListener('dblclick', e => { const q = unit(e), m = 2 ** (view.r - Math.floor(view.r)); flyTo({ x: view.x + big(q[0] * m, Math.floor(view.r)), y: view.y + big(q[1] * m, Math.floor(view.r)), r: view.r - 3 }); });
 addEventListener('keydown', e => {
