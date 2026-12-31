@@ -452,6 +452,13 @@ const openLink = async hash => {
   Object.assign(view, { x, y, r: smooth ? Math.max(r, Math.min(HOME.r + .6, r + 5)) : r }); showLook(); touch(); if (smooth) flyTo({ x, y, r });
   return true;
 };
+// Wait for a sharp picture, then copy it along with where the snowman stands in it.
+$('to-photo').onclick = () => { halt(); openPhoto((async () => {
+  for (let i = 0; i < 100 && !(shown && shown.version === version && !shown.coarse && !job && !spin); i++) await new Promise(done => setTimeout(done, 50));
+  present(); const c = dressed(), e = Math.floor(view.r), k = 2 ** (view.r - e), [co, si] = rot(look.a), qx = num(c.x - view.x, e) / k, qy = num(c.y - view.y, e) / k, m = Math.min(W, H) / 2;
+  const x = W / 2 + (qx * co + qy * si) * m, y = H / 2 - (qy * co - qx * si) * m, seen = x > 0 && x < W && y > 0 && y < H;
+  return drawPhoto(cv, seen ? { x, y, unit: 2 ** (c.s - view.r) * m } : { x: W / 2, y: H / 2, unit: m }, met.size);
+})(), met.size); };
 $('share').onclick = () => openShare({
   getState: ({ upright }) => ({ ...view, look: { ...look, a: upright ? uprightOf(dressed()) : look.a }, copy }),
   onOpen: openLink,
