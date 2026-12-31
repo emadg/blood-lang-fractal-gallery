@@ -195,7 +195,7 @@ const dressNearby = () => {                 // uses the sample just read back
 let met = new Set(); try { met = new Set(JSON.parse(localStorage.getItem('snowmen')) || []); } catch { }
 const SITE = 'https://snowman.emadgohari.com/';
 const tally = () => {                       // the count, and links that post it
-  const n = met.size, many = n.toLocaleString('en'), snowy = look.pal === SNOW; $('found').hidden = !snowy; $('brag').hidden = !snowy || !n;
+  const n = met.size, many = n.toLocaleString('en'), snowy = look.pal === SNOW; $('music').hidden = !snowy; music.show(snowy); $('found').hidden = !snowy; $('brag').hidden = !snowy || !n;
   $('found').textContent = n ? `⛄ Snowmen found: ${many}` : '⛄ How many snowmen can you find? Press Dive.'; if (!n) return;
   const say = `I found ${n === 1 ? 'a snowman' : many + ' snowmen'} hiding in the Mandelbrot set ⛄ How many can you find?`, both = encodeURIComponent(say + ' ' + SITE), site = encodeURIComponent(SITE);
   $('to-x').href = `https://x.com/intent/post?text=${encodeURIComponent(say)}&url=${site}`; $('to-bluesky').href = 'https://bsky.app/intent/compose?text=' + both;
@@ -206,7 +206,7 @@ const count = clicked => {                  // true if it is a new one
   const cut = BigInt(F + Math.round(c.s) - 2), at = [c.x, c.y].map(v => (v + (1n << cut - 1n) >> cut).toString(36)).join(), had = met.size;
   let h = 7, k = 11; for (const ch of at) { h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193); k = Math.imul(k ^ ch.charCodeAt(0), 0x5bd1e995) ^ k >>> 15; }
   met.add((h >>> 0).toString(36) + (k >>> 0).toString(36)); if (met.size === had) return false;
-  tally(); try { localStorage.setItem('snowmen', JSON.stringify([...met])); } catch { }
+  tally(); music.chime(); try { localStorage.setItem('snowmen', JSON.stringify([...met])); } catch { }
   return true;
 };
 const measure = (c, n) => settle(sizeOf(c, n, F));
@@ -462,6 +462,7 @@ $('to-photo').onclick = () => { halt(); openPhoto((async () => {
   const x = W / 2 + (qx * co + qy * si) * m, y = H / 2 - (qy * co - qx * si) * m, seen = x > 0 && x < W && y > 0 && y < H;
   return drawPhoto(cv, seen ? { x, y, unit: 2 ** (c.s - view.r) * m } : { x: W / 2, y: H / 2, unit: m }, met.size);
 })(), met.size); };
+$('music').onclick = () => $('music').setAttribute('aria-pressed', music.toggle());
 $('share').onclick = () => openShare({
   getState: ({ upright }) => ({ ...view, look: { ...look, a: upright ? uprightOf(dressed()) : look.a }, copy }),
   onOpen: openLink,
