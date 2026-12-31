@@ -1,8 +1,11 @@
 /* ---------- Music ---------- */
-// A slow music box that makes itself up as it goes. Every note is computed here, so there is no recording to load
-// or license. Four chords go round; the notes above them are picked at random but fall in the same gentle rhythm.
-const CHORDS = [[48, 55, 64, 67, 71, 74], [45, 52, 60, 64, 67, 72], [41, 48, 60, 65, 69, 72], [43, 50, 62, 67, 69, 74]], BEAT = .5, BAR = 8 * BEAT;
-const RHYTHM = [.95, .15, .5, .25, .8, .2, .5, .1];
+// "Auld Lang Syne", a traditional tune, on a slow music box. Every note is computed here, so there is no recording to
+// load or license. Each bar is [low notes, [beat, melody note], ...]; the note on beat 3 leads into the next bar.
+const BEAT = .8, BAR = 4 * BEAT, F_ = [41, 53, 57, 60], C_ = [36, 52, 55, 58], B_ = [46, 53, 58, 62], G_ = [38, 53, 58, 60];
+const line = (low, a, b, c, d) => [low, [0, a], [1.5, b], [2, c], [3, d]];
+const VERSE = [line(F_, 65, 65, 65, 69), line(C_, 67, 65, 67, 69), line(F_, 65, 65, 69, 72), [B_, [0, 74], [3, 74]]];
+const CLOSE = [line(F_, 72, 69, 69, 65), line(C_, 67, 65, 67, 69), line(G_, 65, 62, 62, 60)];
+const TUNE = [[F_, [3, 60]], ...VERSE, ...CLOSE, [F_, [0, 65], [3, 74]], line(F_, 72, 69, 69, 65), line(C_, 67, 65, 67, 74), line(F_, 72, 69, 69, 72), [B_, [0, 74], [3, 74]], ...CLOSE, [F_, [0, 65]], [F_]];
 const tone = (ctx, out, note, at, loud, long, parts) => {
   for (const [times, share] of parts) {
     const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 440 * 2 ** ((note - 69) / 12) * times;
@@ -12,8 +15,9 @@ const tone = (ctx, out, note, at, loud, long, parts) => {
 };
 const BELL = [[1, 1], [2, .22], [4.02, .07]];
 const playBar = (ctx, out, bar, at) => {
-  const c = CHORDS[bar % 4]; tone(ctx, out, c[0], at, .16, BAR * 1.3, [[1, 1], [2, .25]]); tone(ctx, out, c[1], at, .09, BAR * 1.3, [[1, 1]]);
-  RHYTHM.forEach((chance, i) => { if (Math.random() < chance) tone(ctx, out, c[2 + Math.floor(Math.random() * 4)] + (Math.random() < .3 ? 24 : 12), at + i * BEAT + Math.random() * .02, .13 + Math.random() * .07, 2.4, BELL); });
+  const [low, ...notes] = TUNE[bar % TUNE.length]; tone(ctx, out, low[0], at, .12, BAR * 1.2, [[1, 1], [2, .25]]);
+  low.slice(1).forEach((n, i) => tone(ctx, out, n + 12, at + (i + 1) * BEAT, .045, 2.6, BELL));
+  for (const [beat, n] of notes) tone(ctx, out, n + 12, at + beat * BEAT + Math.random() * .015, .17 + Math.random() * .03, 2.8, BELL);
 };
 const makeRoom = (ctx, loud) => {           // the quiet echo everything is played through
   const into = ctx.createGain(), soft = ctx.createBiquadFilter(), out = ctx.createGain(), echo = ctx.createDelay(1), back = ctx.createGain(), wet = ctx.createGain();
@@ -34,7 +38,7 @@ const music = (() => {
   return {
     toggle: () => { on = !on; update(); return on; },
     show: yes => { if (yes !== here) { here = yes; update(); } },      // the music belongs to the Snowman theme
-    chime: () => { if (timer) [72, 76, 79, 84].forEach((n, i) => tone(ctx, room.into, n + 12, ctx.currentTime + .05 + i * .11, .16, 1.8, BELL)); },
+    chime: () => { if (timer) [65, 69, 72, 77].forEach((n, i) => tone(ctx, room.into, n + 24, ctx.currentTime + .05 + i * .11, .16, 1.8, BELL)); },
     state: () => ({ on, playing: !!timer, ctx: ctx && ctx.state, loud: room ? room.out.gain.value : 0 }),
   };
 })();

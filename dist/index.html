@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Yo4IplDmwtce2rxmUOqtpUqjtC1hwf8stj57a+m/4II=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Rm/Zhhzs3MewmW9fUdqaCWWVGpwI/eB2Eqw1gZjCYmc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3CclipPath%20id%3D%22c%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%2F%3E%3C%2FclipPath%3E%3Cg%20clip-path%3D%22url(%23c)%22%3E%3Cpath%20d%3D%22M0%200h32v32H0z%22%20fill%3D%22%231f6f9c%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2218.5%22%20r%3D%2212.5%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M4%2028q12%204.4%2024%200l2%204H2z%22%20fill%3D%22%23d3202f%22%2F%3E%3Cg%20fill%3D%22%2317202b%22%3E%3Ccircle%20cx%3D%2211.2%22%20cy%3D%2217.4%22%20r%3D%221.9%22%2F%3E%3Ccircle%20cx%3D%2220.8%22%20cy%3D%2217.4%22%20r%3D%221.9%22%2F%3E%3Ccircle%20cx%3D%2212.6%22%20cy%3D%2224.6%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2214.2%22%20cy%3D%2225.7%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2226.1%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2217.8%22%20cy%3D%2225.7%22%20r%3D%22.65%22%2F%3E%3Ccircle%20cx%3D%2219.4%22%20cy%3D%2224.6%22%20r%3D%22.65%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M14.8%2019.2v4l9.4-1.6z%22%20fill%3D%22%23f47c20%22%2F%3E%3Cpath%20d%3D%22M4.6%2013a11.4%209.6%200%200%201%2022.8%200z%22%20fill%3D%22%23d3202f%22%2F%3E%3Crect%20x%3D%223%22%20y%3D%2210.6%22%20width%3D%2226%22%20height%3D%224.4%22%20rx%3D%222.2%22%20fill%3D%22%23ffd9dc%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%223.8%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <meta property="og:title" content="How many snowmen can you find?">
@@ -647,10 +647,13 @@ const openPhoto = async (picture, n) => {
 };
 
 /* ---------- Music ---------- */
-// A slow music box that makes itself up as it goes. Every note is computed here, so there is no recording to load
-// or license. Four chords go round; the notes above them are picked at random but fall in the same gentle rhythm.
-const CHORDS = [[48, 55, 64, 67, 71, 74], [45, 52, 60, 64, 67, 72], [41, 48, 60, 65, 69, 72], [43, 50, 62, 67, 69, 74]], BEAT = .5, BAR = 8 * BEAT;
-const RHYTHM = [.95, .15, .5, .25, .8, .2, .5, .1];
+// "Auld Lang Syne", a traditional tune, on a slow music box. Every note is computed here, so there is no recording to
+// load or license. Each bar is [low notes, [beat, melody note], ...]; the note on beat 3 leads into the next bar.
+const BEAT = .8, BAR = 4 * BEAT, F_ = [41, 53, 57, 60], C_ = [36, 52, 55, 58], B_ = [46, 53, 58, 62], G_ = [38, 53, 58, 60];
+const line = (low, a, b, c, d) => [low, [0, a], [1.5, b], [2, c], [3, d]];
+const VERSE = [line(F_, 65, 65, 65, 69), line(C_, 67, 65, 67, 69), line(F_, 65, 65, 69, 72), [B_, [0, 74], [3, 74]]];
+const CLOSE = [line(F_, 72, 69, 69, 65), line(C_, 67, 65, 67, 69), line(G_, 65, 62, 62, 60)];
+const TUNE = [[F_, [3, 60]], ...VERSE, ...CLOSE, [F_, [0, 65], [3, 74]], line(F_, 72, 69, 69, 65), line(C_, 67, 65, 67, 74), line(F_, 72, 69, 69, 72), [B_, [0, 74], [3, 74]], ...CLOSE, [F_, [0, 65]], [F_]];
 const tone = (ctx, out, note, at, loud, long, parts) => {
   for (const [times, share] of parts) {
     const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 440 * 2 ** ((note - 69) / 12) * times;
@@ -660,8 +663,9 @@ const tone = (ctx, out, note, at, loud, long, parts) => {
 };
 const BELL = [[1, 1], [2, .22], [4.02, .07]];
 const playBar = (ctx, out, bar, at) => {
-  const c = CHORDS[bar % 4]; tone(ctx, out, c[0], at, .16, BAR * 1.3, [[1, 1], [2, .25]]); tone(ctx, out, c[1], at, .09, BAR * 1.3, [[1, 1]]);
-  RHYTHM.forEach((chance, i) => { if (Math.random() < chance) tone(ctx, out, c[2 + Math.floor(Math.random() * 4)] + (Math.random() < .3 ? 24 : 12), at + i * BEAT + Math.random() * .02, .13 + Math.random() * .07, 2.4, BELL); });
+  const [low, ...notes] = TUNE[bar % TUNE.length]; tone(ctx, out, low[0], at, .12, BAR * 1.2, [[1, 1], [2, .25]]);
+  low.slice(1).forEach((n, i) => tone(ctx, out, n + 12, at + (i + 1) * BEAT, .045, 2.6, BELL));
+  for (const [beat, n] of notes) tone(ctx, out, n + 12, at + beat * BEAT + Math.random() * .015, .17 + Math.random() * .03, 2.8, BELL);
 };
 const makeRoom = (ctx, loud) => {           // the quiet echo everything is played through
   const into = ctx.createGain(), soft = ctx.createBiquadFilter(), out = ctx.createGain(), echo = ctx.createDelay(1), back = ctx.createGain(), wet = ctx.createGain();
@@ -682,7 +686,7 @@ const music = (() => {
   return {
     toggle: () => { on = !on; update(); return on; },
     show: yes => { if (yes !== here) { here = yes; update(); } },      // the music belongs to the Snowman theme
-    chime: () => { if (timer) [72, 76, 79, 84].forEach((n, i) => tone(ctx, room.into, n + 12, ctx.currentTime + .05 + i * .11, .16, 1.8, BELL)); },
+    chime: () => { if (timer) [65, 69, 72, 77].forEach((n, i) => tone(ctx, room.into, n + 24, ctx.currentTime + .05 + i * .11, .16, 1.8, BELL)); },
     state: () => ({ on, playing: !!timer, ctx: ctx && ctx.state, loud: room ? room.out.gain.value : 0 }),
   };
 })();
