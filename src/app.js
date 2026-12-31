@@ -406,12 +406,32 @@ $('save').onclick = () => {
 $('copy').onclick = async () => { const s = pack(view); try { await navigator.clipboard.writeText(s); note('Location copied.'); } catch { $('goto').value = s; $('goto').select(); note('Copy the selected text in the location box.'); } };
 $('goform').onsubmit = e => { e.preventDefault(); const p = unpack($('goto').value); if (!p) { note('That is not a location. Paste the three numbers from Copy location.'); return; } flyTo(p); if (phone) setPanel(false); };
 
+// Opening a shared link: put on its look, float in to the place, then the greeting and fireworks.
+let party = null;
+const openLink = async hash => {
+  const got = await decodeShare(hash); if (!got) { note('This share link is damaged, so it could not be opened.'); return false; }
+  const { look: l, copy: c } = got.state; let { x, y, r } = got.state;
+  halt(); spin = null; Object.assign(look, l); copy = c; setPanel(false); if (party) party.stop();
+  party = startParty({ host: $('room'), message: got.message, onClose: () => { party = null; } });
+  // Frame the shared spot in the space the card leaves free.
+  const { width: w, height: h } = $('room').getBoundingClientRect(), taken = Math.min(h * .45, document.querySelector('.party').getBoundingClientRect().bottom), small = Math.min(w, h);
+  r = clampR(r + Math.log2(small / Math.min(w, h - taken))); const e = Math.floor(r), [dx, dy] = toPlane([0, taken / small]), k = 2 ** (r - e); x += big(dx * k, e); y += big(dy * k, e);
+  Object.assign(view, { x, y, r: smooth ? Math.max(r, Math.min(HOME.r + .6, r + 5)) : r }); showLook(); touch(); if (smooth) flyTo({ x, y, r });
+  return true;
+};
+$('share').onclick = () => openShare({
+  getState: ({ upright }) => ({ ...view, look: { ...look, a: upright ? uprightOf(dressed()) : look.a }, copy }),
+  onOpen: openLink,
+});
+addEventListener('hashchange', () => { if (location.hash.startsWith('#s=')) openLink(location.hash); });
+
 const boot = async saved => {
   const raw = Uint8Array.from(atob(ENGINE), c => c.charCodeAt(0));
   blood = (await WebAssembly.instantiate(raw, {})).instance.exports; blood.__wasm_call_ctors();
   const p = saved && saved.at && unpack(saved.at); if (p) { Object.assign(view, p); Object.assign(look, saved.look); }
   else if (location.hash === '#snowman') { look.pal = SNOW; look.a = 90; Object.assign(view, STANDING); }
   setPanel(!phone); showLook(); showSaved(); resize(); new ResizeObserver(resize).observe(cv); requestAnimationFrame(frame);
+  if (!p && location.hash.startsWith('#s=')) openLink(location.hash);
 };
 const begin = d => boot(d).catch(e => { $('fail').textContent = 'The explorer could not start: ' + e.message; $('fail').hidden = false; });
 const hot = window.claude && window.claude.hot;

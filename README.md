@@ -6,6 +6,11 @@ magnification. `dist/index.html` is the whole app in one file; open it in any br
 Open `dist/index.html#snowman` for the Snowman theme: the set turned 90° clockwise, dressed as a
 snowman, with falling snow.
 
+"Share with a message" makes a link that opens at the same place, turned the same way, with a New Year
+greeting, the sender's message and fireworks. The link holds everything after the `#`, so there is no
+server. The message is compressed and scrambled, not encrypted. `node --test tools/check-links.mjs`
+tests the link format.
+
 - `engine/`: Blood code that computes one high-precision orbit per view, compiled to `engine.wasm`.
   It also supports four other fractal families that the page does not use yet.
 - `src/`: the page, the WebGL shaders and the app script.

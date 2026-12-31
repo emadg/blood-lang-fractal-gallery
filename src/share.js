@@ -1,0 +1,76 @@
+/* ---------- Share dialog ---------- */
+const openShare = ({ getState, onOpen }) => {
+  if (document.querySelector('dialog.share')) return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'share';
+  dialog.setAttribute('aria-labelledby', 'share-title');
+  dialog.innerHTML = `
+    <div class="share-head">
+      <h2 id="share-title">Share this spot</h2>
+      <button type="button" class="share-close" aria-label="Close">×</button>
+    </div>
+    <label for="share-message">Your message (optional)</label>
+    <textarea id="share-message" rows="4" aria-describedby="share-count share-note"></textarea>
+    <p id="share-count" class="share-quiet"></p>
+    <p id="share-note" class="share-quiet">Whoever opens the link sees a Happy New Year 2027 greeting with your message. The link scrambles the message but does not keep it secret.</p>
+    <label class="share-check"><input type="checkbox" checked>Stand it upright</label>
+    <label for="share-link">Link</label>
+    <input type="text" id="share-link" readonly>
+    <div class="share-actions">
+      <button type="button" class="share-copy">Copy link</button>
+      <button type="button" class="share-preview">Preview</button>
+    </div>
+    <p class="share-status" role="status"></p>`;
+  const find = q => dialog.querySelector(q);
+  const text = find('textarea'), upright = find('[type=checkbox]'), link = find('#share-link'), status = find('.share-status');
+  let state = getState({ upright: upright.checked });
+
+  let hash = '', turn = 0;
+  const update = async () => {
+    const mine = ++turn;
+    find('#share-count').textContent = `${200 - [...text.value].length} characters left`;
+    status.textContent = '';
+    const made = await encodeShare({ state, message: text.value });
+    if (mine === turn) { hash = made; link.value = location.href.split('#')[0] + hash; }
+  };
+  // Trims what was just typed or pasted (before the caret), not the end of the message.
+  const limit = () => {
+    const at = text.selectionStart, tail = text.value.slice(at);
+    if ([...text.value].length <= 200) return;
+    const head = [...text.value.slice(0, at)].slice(0, Math.max(0, 200 - [...tail].length)).join('');
+    text.value = head + tail;
+    text.setSelectionRange(head.length, head.length);
+  };
+  text.oninput = e => { if (!e.isComposing) limit(); update(); };
+  text.addEventListener('compositionend', () => { limit(); update(); });
+  upright.onchange = () => { state = getState({ upright: upright.checked }); update(); };
+
+  find('.share-copy').onclick = async () => {
+    status.textContent = '';
+    try {
+      await navigator.clipboard.writeText(link.value);
+      status.textContent = 'Link copied.';
+    } catch {
+      link.focus();
+      link.select();
+      status.textContent = 'Copy the selected link.';
+    }
+  };
+  find('.share-preview').onclick = () => {
+    const to = hash;
+    dialog.close();
+    dialog.remove();
+    onOpen(to);
+  };
+  find('.share-close').onclick = () => dialog.close();
+
+  // Capture on window, because focus can fall to body after a backdrop click. Typing and Escape still work.
+  const guard = e => e.stopPropagation();
+  addEventListener('keydown', guard, true);
+  dialog.addEventListener('close', () => { removeEventListener('keydown', guard, true); dialog.remove(); });
+
+  document.body.append(dialog);
+  update();
+  dialog.showModal();
+  text.focus();
+};

@@ -1,0 +1,57 @@
+.share {
+  width: min(440px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--deep);
+  color: var(--chalk);
+  color-scheme: dark;
+}
+.share[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.share::backdrop { background: rgb(2 16 19 / .7); }
+.share h2 { margin: 0; font-size: 20px; line-height: 1.2; }
+.share p { margin: 0; }
+.share .share-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.share label { font-weight: 600; }
+.share textarea,
+.share input[type=text] {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--pool);
+  color: var(--chalk);
+  font: inherit;
+  font-size: 16px;
+}
+.share textarea { resize: vertical; }
+.share .share-quiet { color: var(--mist); font-size: 14px; }
+.share .share-check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.share .share-check input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--coral); }
+.share .share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.share .share-actions button { flex: 1 1 140px; }
+.share button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--pool);
+  color: var(--chalk);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.share button:hover { background: var(--line); }
+.share .share-close { flex: none; padding: 0; font-size: 24px; line-height: 1; }
+.share .share-copy { border-color: var(--coral); background: var(--coral); color: #2a0905; }
+.share .share-copy:hover { background: var(--coral); filter: brightness(1.08); }
+.share :focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
+.share .share-copy:focus-visible { outline-color: var(--chalk); }
+.share .share-status { min-height: 1.45em; font-weight: 600; }

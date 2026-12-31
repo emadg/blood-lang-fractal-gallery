@@ -24,6 +24,7 @@ button,input{font:inherit;color:inherit}
 .btn:hover{background:var(--line)}
 .btn[aria-pressed=true],.btn[aria-expanded=true]{background:var(--coral);color:#2a0905}
 .btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#top,#depth{z-index:2}
 #top{left:0;top:0;padding:11px 18px}
 #top h1{font-size:20px;line-height:1.1;font-weight:700;margin:0}
 #depth{left:0;bottom:0;padding:12px 18px 12px;width:min(560px,100%)}
@@ -35,7 +36,7 @@ button,input{font:inherit;color:inherit}
 #panel{right:0;top:0;bottom:0;width:320px;overflow-y:auto;padding:0 18px 24px}
 #panel h3{font-size:17px;font-weight:700;margin:22px 0 8px}
 #about{color:var(--mist);padding-top:58px}
-#menu{right:0;top:0;z-index:2}
+#menu{right:0;top:0;z-index:2}#menu[aria-expanded=false]:not(:hover){background:rgb(6 40 45/.9)}
 #pals{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 #pals button{height:44px;border:0;padding:0;cursor:pointer}
 #pals .snow{grid-column:1/-1;font-weight:700;color:#12304d;text-shadow:0 0 6px #fff,0 0 6px #fff}
@@ -62,6 +63,162 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
  #depth{padding-bottom:10px}
 }
 @media(prefers-reduced-motion:reduce){.btn{transition:none}}
+.share {
+  width: min(440px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--deep);
+  color: var(--chalk);
+  color-scheme: dark;
+}
+.share[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.share::backdrop { background: rgb(2 16 19 / .7); }
+.share h2 { margin: 0; font-size: 20px; line-height: 1.2; }
+.share p { margin: 0; }
+.share .share-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.share label { font-weight: 600; }
+.share textarea,
+.share input[type=text] {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--pool);
+  color: var(--chalk);
+  font: inherit;
+  font-size: 16px;
+}
+.share textarea { resize: vertical; }
+.share .share-quiet { color: var(--mist); font-size: 14px; }
+.share .share-check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.share .share-check input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--coral); }
+.share .share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.share .share-actions button { flex: 1 1 140px; }
+.share button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--pool);
+  color: var(--chalk);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.share button:hover { background: var(--line); }
+.share .share-close { flex: none; padding: 0; font-size: 24px; line-height: 1; }
+.share .share-copy { border-color: var(--coral); background: var(--coral); color: #2a0905; }
+.share .share-copy:hover { background: var(--coral); filter: brightness(1.08); }
+.share :focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
+.share .share-copy:focus-visible { outline-color: var(--chalk); }
+.share .share-status { min-height: 1.45em; font-weight: 600; }
+@property --night { syntax: '<number>'; inherits: false; initial-value: 0; }
+.party-sky {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  /* night falls around the snowman, so the sparks stand out */
+  --night: 0;
+  background: radial-gradient(circle at 50% 60%, transparent 14vmin, rgb(2 10 30 / var(--night)) 52vmin);
+  transition: --night 1.2s;
+}
+:has(> .party) > .party-sky { --night: .74; }
+
+.party {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  /* leaves room for the title box and the controls button on mid-sized screens */
+  width: min(460px, 100% - 490px);
+  max-height: calc(100% - 24px);
+  padding: 16px 18px;
+  background: rgb(6 40 45 / .9);
+  color: var(--chalk);
+  text-align: center;
+}
+
+.party h2 {
+  margin: 0;
+  font-size: clamp(24px, 4vw, 34px);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.party p {
+  margin: 0;
+  min-height: 1.5em;
+  max-height: min(20vh, 180px);
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-color: var(--mist) var(--deep);
+}
+
+.party div {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.party button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 2px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--chalk);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.party button:hover {
+  background: var(--line);
+}
+
+.party button.party-more {
+  border-color: var(--coral);
+  background: var(--coral);
+  color: #2a0905;
+}
+
+.party button.party-more:hover {
+  filter: brightness(1.1);
+}
+
+.party button:focus-visible,
+.party p:focus-visible {
+  outline: 3px solid var(--coral);
+  outline-offset: 2px;
+}
+
+@media (max-width: 820px) {
+  .party {
+    top: 56px;
+    width: min(460px, 100% - 16px);
+    max-height: calc(100% - 64px);
+    padding: 12px 14px;
+  }
+}
 </style>
 </head>
 <body>
@@ -82,7 +239,8 @@ input[type=text]{width:100%;height:44px;font-size:16px;background:var(--deep);bo
   <div class="two"><button class="btn" id="quarter">Turn 90°</button><button class="btn" id="upright">Stand upright</button></div>
   <h3>Places</h3><div class="list" id="places"></div>
   <h3>Your views</h3><div class="saved" id="saved"></div>
-  <div class="two"><button class="btn" id="save">Save view</button><button class="btn" id="copy">Copy location</button></div>
+  <button class="btn" id="share">Share with a message</button>
+  <div class="two" style="margin-top:8px"><button class="btn" id="save">Save view</button><button class="btn" id="copy">Copy location</button></div>
   <form id="goform" style="margin-top:8px"><label for="goto">Go to a copied location</label><div class="two" style="margin-top:4px"><input type="text" id="goto" autocomplete="off" spellcheck="false"><button class="btn" style="flex:none">Go</button></div></form>
   <h3>Keys</h3><p style="color:var(--mist)">Arrows move, + and − zoom, [ and ] turn, D dives to a tiny copy of the set hidden nearby, U comes back up, H goes home, Esc stops.</p>
  </aside>
@@ -232,6 +390,362 @@ void main(){
 const LANDMARKS = {"seahorse":["-0.77568376800905379746948350393474104572824650461580039479495200140066601722281958989488315936878225502825229668905097250894299179080463737937506494827746685139773763998859783006009639912986589473947569709540636450322124667242485670498553839973297998362577576098381847747828114662335675541028210097088200595499385767435381167873324912634","0.13646736829469012473327440961784876519777211159246769640780019540083566597481550087544861124417865662570682305975983600990246939255110814982775378114528664999381429666664101583986544393243424092770082732322464837208685040898301427236203238260319437943036898482836622132464385538173824612727799986802237591203745426387736715806935338910"],"star":["-0.10109636384562216102578544573862256546380544282625348387693117766078084074047058427482121981051677903340453190855674119397154614426091188235570390768030161575841814343545448230681066640294193782674118916078195264489953969953344668233931266990098175571504252065388669918613443339616006105627753851442596095607035682216432799561330369267","0.95628651080914150077109605772997743580983333651052917003431432150052465906571673252697841078733980720434447249264692843667524065674657226562008157197415513138312280548844438105716778702037383950554772793095483119531903851700248779176701131056494620545534858599306150044273974477620459800859739159776038642766707440422533353543235668594"],"elephant":["0.29447552362463313467609245846194761326713998933870241226853224992276256720987753987217866137604967440847402432165928536323233239376283721884914934921657128522235692671044055012817821806736420413862116587853892275518342095661809434575914437116616653568589618008461930169682949168544208771229900140923094918424838002218698660739128008564","-0.01631644173420510899336741299072848344200058660499734452030359655671153162415585535267367839695141174881809884992823725649441187078958074164175144339740287856544473871221252969898804243373407556376477359589130328174027026027128459431061646867114640458205584616044181857256140887213158515422221197727372471991619491717813666944800033474"],"seahorse-mini40":["-0.77568376800833830326903257996175743521351376430097498848654561556576257315730019607151193680497085468785843589585347504136621264166158516260691663582520239912647951201744040629571560875571539527588795764671646288940028242920378388664134929391391286669549648546808813323396807907732708862681675239853109461789182847314010462004994899841","0.13646736829548691980224503894045301367717296014255715239494822073115299604202598208585347019047514863444279958435196130354105340129862586933084200255730360303003675855654269791084670870513389609895767593021267592958765228471995454174457185220866160194594949152503454374146337390285348658023148476079976988904687998300331336272778176334",-79.5],"star-mini40":["-0.10109636384598833600046272143816664692082529883242703598705471816824427384057934991795610768927144488387731727041239276143052158282783398310284717149464508936945369524121561177674330029903940854607216278185503684626683162576901678358123678204065607763023914618673995738734635523487026940125186522260281271185623091827328043015902952450","0.95628651080913852442972294325776666339783205217304240109697114401191189269036308102845010611110572051687344275363306874420599807531169277281211346561739979402873933091660128598898806226399421686923540255170272498686047524162394748811406647157276387701232984412777542463193461164809296521319758445602220041845449848074661005320601993040",-83],"whirl-mini90":["-0.74329189085243020293162432537207672054132262824414428716520809777658530345286772882596859516454303074654784498939673624720148856831391650114304488793924134645533709555832033365415289210156814564855535342112695657735730204784494760153838583136355012889029541732255640257138953369570148651025106612633986371373305548613759968186878500215","0.13124055230879760477084590657873958245047631535224328093414336424395775291628760907711776025565927345502024989665903532913367168601312671230734363836936559164992101038948705891306266677893269329498671552215192061465065316084615718944080276585610355667130209729798808799312753901889595117788777100085991817947615698825115472473993571353",-178.5],"elephant-mini90":["0.29447552362463313467609245803513437674860777429538684662717053089761406806843029802920661952591682414148082427970036734486485345269553135237798966824393436898238041955978707213991146612164051092061265118659001143762523999366004308924427968372829705502272275829732856184666710514536002601602558205613968567978376806276875974798744011081","-0.01631644173420510899336741273779915321490566106079469351103219589089164045072277792930778810605908005925444351579155085890388247282525310600957014344931418270129455177626274783399534638303239644615166752722548153279412603971745647228038602750095219418250186383153973076245313702514987716081265793943992798638573145336451012466407049547",-179.5]};
 // engine/root.blood compiled to WebAssembly
 const ENGINE = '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IAJBAXI2ApCSQCAAEAJBAEEAKAKQkkBBfnE2ApCSQAsHAEHUjcAACxUAAkAgAEF/Sg0AQQAPCyAAQRAQAQsGACAAEAILTQEBf0EWIQMCQCAARQ0AIAFBBEkNACABQYCAgIAESw0AIAFpQQFLDQBBDCEDIAJBAEgNACACIAEQASIBRQ0AIAAgATYCAEEAIQMLIAMLcQMBfwF+AX9BACECAkAgAa0gAK1+IgNC/////wdWDQBBACECQQAoAqSAQCEBIAOnIgRBEBABIgBFDQACQEEAIAEgAGsiAiACIAFLGyICIAQgAiAESRsiAkUNACACRQ0AIABBACAC/AsACyAAIQILIAILdQECfiAAIANCIIgiBSABQiCIIgZ+IAIgA358IAQgAX58IANC/////w+DIgMgAUL/////D4MiAX4iAkIgiCADIAZ+fCIDQiCIfCADQv////8PgyAFIAF+fCIBQiCIfDcDCCAAIAFCIIYgAkL/////D4OENwMACw0AQf8BQYyAwAAQDQAL+gEBBH8CQAJAIAFBAXENACABQYyAwAAgARsiASgCACECIAEoAgQhAyABIAJqIgQtAABBAUcNASAEKAAAQYGEyQFHDQEgBCgABCEBQQAgADYC1I1AQQAgAzYC2I1AQQAgATYC3I1AQQBBADYC4I1AQQBBAjYCkJJAAAtBACAANgLUjUBBAEF/NgLYjUBBACABQQF2NgLcjUBBAEEANgLgjUBBAEECNgKQkkAAC0EAIQEDQCAEIAFqIQIgAUEBaiIFIQEgAi0AAA0AC0EAIAA2AtSNQEEAIAM2AtiNQEEAIAQ2AtyNQEEAIAVBf2o2AuCNQEEAQQI2ApCSQAAL4wEBAX9BjIDAACABpyABQgJUGyECAkACQAJAAkACQAJAAkACQAJAAkACQAJAAkACQAJAAkACQAJAAkACQAJAAkAgAEH/AHFBf2oOFQECAwQFBgcICQoLDA0ODxAREhMUFQALEAwACyACEA8ACyACEBAACyACEBEACyACEBIACyACEBMACyACEBQACyACEBUACyACEBYACyACEBcACyACEBgACyACEBkACyACEBoACyACEBsACyACEBwACyACEB0ACyACEB4ACyACEB8ACyACECAACyACEAMACyACECEACyACECIACwkAQQEgABANAAsJAEECIAAQDQALCQBBAyAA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';
+/* ---------- Share links ---------- */
+// A link holds the place, look, dressed copy and message as packed bytes: the place is cut to the digits its
+// depth needs, the message is deflated when that is shorter, and the lot is scrambled with a checksum as the key.
+// That keeps the message from being readable at a glance. It is not encryption.
+const LINK_MAX = 4000, MESSAGE_MAX = 200;
+const KNOBS = { bands: [-2, 4], shift: [0, 1], relief: [0, 1], detail: [-2, 3] };
+const tidy = m => [...String(m ?? '').replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0B-\x1F\x7F-\x9F\u202A-\u202E\u2066-\u2069]/g, '').trim()].slice(0, MESSAGE_MAX).join('');
+const pour = async (bytes, through) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(through)).arrayBuffer());
+const sumOf = b => { let h = 0x811c9dc5; for (const x of b) h = Math.imul(h ^ x, 0x01000193); return (h ^ h >>> 16) & 65535; };
+const scramble = (b, key) => { let s = key * 65537 + 1 >>> 0; return b.map(x => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return x ^ s & 255; }); };
+const putInt = (out, v, n) => { v = BigInt.asUintN(n * 8, v); for (let i = n - 1; i >= 0; i--) out.push(Number(v >> BigInt(i * 8) & 255n)); };
+const placeBytes = r => Math.ceil((Math.max(0, -r) + 16) / 8) + 1;
+
+const encodeShare = async ({ state, message }) => {
+  const { x, y, r, look, copy } = state, out = [], int = (v, n) => putInt(out, BigInt(Math.round(v)), n), turn = a => int((a % 360 + 360) % 360 / 360 * 65536 % 65536, 2);
+  const n = placeBytes(Math.round(r * 4096) / 4096), cut = BigInt(F - (n - 1) * 8), at = v => putInt(out, v >> cut, n), rel = v => num(v, Math.floor(r));
+  const dx = copy ? rel(copy.x - x) : 0, dy = copy ? rel(copy.y - y) : 0, near = copy && Math.max(Math.abs(dx), Math.abs(dy)) < 100;
+  const words = new TextEncoder().encode(tidy(message)); let body = words, packed = false;
+  if (words.length) { const z = await pour(words, new CompressionStream('deflate-raw')); if (z.length < words.length) { body = z; packed = true; } }
+  out.push(2 << 4 | (look.cycle ? 1 : 0) | (near ? 2 : 0) | (packed ? 4 : 0), look.pal);
+  for (const k in KNOBS) int((look[k] - KNOBS[k][0]) / (KNOBS[k][1] - KNOBS[k][0]) * 255, 1);
+  turn(look.a); int(r * 4096, 3); at(x); at(y);
+  if (near) { int(dx * 65536, 3); int(dy * 65536, 3); int(copy.s * 4096, 3); turn(copy.a * 180 / Math.PI); }
+  const all = Uint8Array.from([...out, ...body]), key = sumOf(all);
+  return '#s=' + btoa(String.fromCharCode(key >> 8, key & 255, ...scramble(all, key))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+
+// Links come from strangers: anything damaged or out of range gives null.
+const decodeShare = async hash => {
+  try {
+    const b64 = typeof hash === 'string' && hash.length <= LINK_MAX && /^#s=([\w-]+)$/.exec(hash)?.[1]; if (!b64) return null;
+    const raw = Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), key = raw[0] << 8 | raw[1], b = scramble(raw.slice(2), key);
+    if (sumOf(b) !== key || b[0] >> 4 !== 2) return null;
+    let i = 0; const big_ = n => { if (i + n > b.length) throw 0; let v = 0n; for (let k = 0; k < n; k++) v = v << 8n | BigInt(b[i++]); return v; };
+    const uint = n => Number(big_(n)), int = n => Number(BigInt.asIntN(n * 8, big_(n)));
+    const flags = uint(1), look = { pal: uint(1), cycle: !!(flags & 1) }; if (look.pal >= PALETTES.length) return null;
+    for (const k in KNOBS) look[k] = KNOBS[k][0] + uint(1) / 255 * (KNOBS[k][1] - KNOBS[k][0]);
+    look.a = uint(2) / 65536 * 360; const r = int(3) / 4096; if (r < DEEPEST || r > 4) return null;
+    const n = placeBytes(r), cut = BigInt(F - (n - 1) * 8), at = () => BigInt.asIntN(n * 8, big_(n)) << cut, x = at(), y = at(); if (x > 4n * ONE || x < -4n * ONE || y > 4n * ONE || y < -4n * ONE) return null;
+    let copy = null;
+    if (flags & 2) { const e = Math.floor(r), dx = int(3) / 65536, dy = int(3) / 65536, s = int(3) / 4096, a = uint(2) / 65536 * 2 * Math.PI; if (s > 4 || s < DEEPEST - 40) return null; copy = { x: x + big(dx, e), y: y + big(dy, e), s, a }; }
+    let body = b.slice(i); if (flags & 4) body = await pour(body, new DecompressionStream('deflate-raw'));
+    return { state: { x, y, r, look, copy }, message: tidy(new TextDecoder('utf-8', { fatal: true }).decode(body)) };
+  } catch { return null; }
+};
+
+/* ---------- Share dialog ---------- */
+const openShare = ({ getState, onOpen }) => {
+  if (document.querySelector('dialog.share')) return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'share';
+  dialog.setAttribute('aria-labelledby', 'share-title');
+  dialog.innerHTML = `
+    <div class="share-head">
+      <h2 id="share-title">Share this spot</h2>
+      <button type="button" class="share-close" aria-label="Close">×</button>
+    </div>
+    <label for="share-message">Your message (optional)</label>
+    <textarea id="share-message" rows="4" aria-describedby="share-count share-note"></textarea>
+    <p id="share-count" class="share-quiet"></p>
+    <p id="share-note" class="share-quiet">Whoever opens the link sees a Happy New Year 2027 greeting with your message. The link scrambles the message but does not keep it secret.</p>
+    <label class="share-check"><input type="checkbox" checked>Stand it upright</label>
+    <label for="share-link">Link</label>
+    <input type="text" id="share-link" readonly>
+    <div class="share-actions">
+      <button type="button" class="share-copy">Copy link</button>
+      <button type="button" class="share-preview">Preview</button>
+    </div>
+    <p class="share-status" role="status"></p>`;
+  const find = q => dialog.querySelector(q);
+  const text = find('textarea'), upright = find('[type=checkbox]'), link = find('#share-link'), status = find('.share-status');
+  let state = getState({ upright: upright.checked });
+
+  let hash = '', turn = 0;
+  const update = async () => {
+    const mine = ++turn;
+    find('#share-count').textContent = `${200 - [...text.value].length} characters left`;
+    status.textContent = '';
+    const made = await encodeShare({ state, message: text.value });
+    if (mine === turn) { hash = made; link.value = location.href.split('#')[0] + hash; }
+  };
+  // Trims what was just typed or pasted (before the caret), not the end of the message.
+  const limit = () => {
+    const at = text.selectionStart, tail = text.value.slice(at);
+    if ([...text.value].length <= 200) return;
+    const head = [...text.value.slice(0, at)].slice(0, Math.max(0, 200 - [...tail].length)).join('');
+    text.value = head + tail;
+    text.setSelectionRange(head.length, head.length);
+  };
+  text.oninput = e => { if (!e.isComposing) limit(); update(); };
+  text.addEventListener('compositionend', () => { limit(); update(); });
+  upright.onchange = () => { state = getState({ upright: upright.checked }); update(); };
+
+  find('.share-copy').onclick = async () => {
+    status.textContent = '';
+    try {
+      await navigator.clipboard.writeText(link.value);
+      status.textContent = 'Link copied.';
+    } catch {
+      link.focus();
+      link.select();
+      status.textContent = 'Copy the selected link.';
+    }
+  };
+  find('.share-preview').onclick = () => {
+    const to = hash;
+    dialog.close();
+    dialog.remove();
+    onOpen(to);
+  };
+  find('.share-close').onclick = () => dialog.close();
+
+  // Capture on window, because focus can fall to body after a backdrop click. Typing and Escape still work.
+  const guard = e => e.stopPropagation();
+  addEventListener('keydown', guard, true);
+  dialog.addEventListener('close', () => { removeEventListener('keydown', guard, true); dialog.remove(); });
+
+  document.body.append(dialog);
+  update();
+  dialog.showModal();
+  text.focus();
+};
+
+/* ---------- New Year greeting ---------- */
+const startParty = ({ host, message, onClose }) => {
+  const MAX = 900, TAU = Math.PI * 2, STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const COLOURS = ['#ffd27a', '#ff6f61', '#fffaf0', '#9fdcff', '#7dffb2'], [GOLD, CORAL, WHITE, ICE, GREEN] = [0, 1, 2, 3, 4];
+  // drag (1/s), sink (terminal fall speed in radii/s), life (s), trail sample step (s), radius
+  const KINDS = [
+    { drag: 2.2, sink: .16, life: 1.7, step: .028, size: 1, colours: [GOLD, CORAL, GREEN, ICE] },     // peony
+    { drag: 2.4, sink: .14, life: 1.6, step: .03, size: .95, colours: [GREEN, CORAL, WHITE, ICE] },   // ring
+    { drag: 1.3, sink: .55, life: 3, step: .12, size: .85, colours: [GOLD] },                         // willow
+    { drag: 2.6, sink: .08, life: 2, step: .02, size: 1.1, colours: [ICE, WHITE] },                   // snowflake
+  ];
+  const [x, y, vx, vy, age, life, drag, sink, step, since] = Array.from({ length: 10 }, () => new Float32Array(MAX));
+  const past = new Float32Array(MAX * 8), colour = new Uint8Array(MAX);
+  const free = Int16Array.from({ length: MAX }, (_, i) => i), next = new Int16Array(MAX), first = new Int16Array(COLOURS.length * 4);
+  const rockets = Array.from({ length: 24 }, () => ({ on: false }));
+  let spare = MAX, w = 0, h = 0, raf = 0, last = null, clock = 0, due = 2, closing = false, done = false, dirty = false, seed = 1;
+  let rnd = Math.random;
+  const rand = (a, b) => a + rnd() * (b - a);
+  const pick = list => list[rnd() * list.length | 0];
+
+  const el = (tag, props, ...kids) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...kids);
+    return node;
+  };
+  const canvas = el('canvas', { className: 'party-sky' });
+  canvas.setAttribute('aria-hidden', 'true');
+  const ctx = canvas.getContext('2d');
+  const more = el('button', { type: 'button', className: 'party-more', textContent: 'More fireworks' });
+  const explore = el('button', { type: 'button', textContent: 'Explore' });
+  const text = String(message ?? '');
+  const note = text.trim() ? el('p', { textContent: text, dir: 'auto' }) : null;
+  const card = el('section', { className: 'party' },
+    el('h2', { textContent: 'Happy New Year 2027' }), ...note ? [note] : [], el('div', {}, more, explore));
+  card.setAttribute('aria-label', 'New Year greeting');
+  // the explorer listens for arrows and letters on window; keys used on the card must not move the map
+  card.addEventListener('keydown', e => e.stopPropagation());
+
+  const burst = (kind, cx, cy) => {
+    const k = KINDS[kind], r = Math.max(60, Math.min(220, Math.min(w, h) * .19)) * k.size * rand(.8, 1.15);
+    const main = pick(k.colours), turn = rand(0, TAU), shots = [];
+    const shot = (angle, reach, c = main) => shots.push([Math.cos(angle) * reach, Math.sin(angle) * reach, c]);
+    if (kind === 3) {
+      for (let arm = 0; arm < 6; arm++) {
+        const a = turn + arm * TAU / 6;
+        for (let j = 1; j <= 10; j++) shot(a, j / 10);
+        for (const [at, len] of [[.5, .3], [.75, .2]]) for (const side of [-1, 1]) for (let j = 1; j <= 3; j++) {
+          const b = a + side * TAU / 6, d = len * j / 3;
+          shots.push([Math.cos(a) * at + Math.cos(b) * d, Math.sin(a) * at + Math.sin(b) * d, WHITE]);
+        }
+      }
+    } else if (kind === 1) {
+      const squash = rand(.4, 1), cos = Math.cos(turn), sin = Math.sin(turn);
+      for (let i = 0; i < 60; i++) {
+        const px = Math.cos(i * TAU / 60), py = Math.sin(i * TAU / 60) * squash;
+        shots.push([px * cos - py * sin, px * sin + py * cos, main]);
+      }
+    } else {
+      const n = kind ? 70 : 96;
+      for (let i = 0; i < n; i++) {
+        const core = !kind && i % 5 === 0;
+        shot(rand(0, TAU), Math.sqrt(1 - rand(-1, 1) ** 2) * (core ? .5 : rand(.92, 1.05)), core ? WHITE : main);
+      }
+    }
+    // near the cap, thin the whole shape evenly instead of cutting part of it off
+    const total = shots.length, room = Math.min(total, spare);
+    shots.forEach(([dx, dy, c], n) => {
+      if (Math.floor((n + 1) * room / total) === Math.floor(n * room / total)) return;
+      const i = free[--spare];
+      x[i] = cx; y[i] = cy; vx[i] = dx * r * k.drag; vy[i] = dy * r * k.drag;
+      age[i] = since[i] = 0; life[i] = k.life * rand(.88, 1.12);
+      drag[i] = k.drag; sink[i] = k.sink * r; step[i] = k.step; colour[i] = c;
+      for (let j = 0; j < 8; j += 2) { past[i * 8 + j] = cx; past[i * 8 + j + 1] = cy; }
+    });
+  };
+
+  const launch = (delay = 0, kind = rnd() * 4 | 0) => {
+    const r = rockets.find(r => !r.on);
+    if (!r) return;
+    // mostly to the sides; the middle belongs to the snowman and only gets high bursts
+    const middle = rnd() < .2, side = rnd() < .5;
+    const tx = w * (middle ? rand(.38, .62) : side ? rand(.08, .34) : rand(.66, .92));
+    const ty = h * (middle ? rand(.14, .24) : rand(.2, .56));
+    Object.assign(r, { on: true, kind, t: -delay, time: rand(.85, 1.3), x0: tx + w * rand(-.08, .08), y0: h + 8, x1: tx, y1: ty });
+  };
+  const volley = (n, gap) => { for (let i = 0; i < n; i++) launch(i * gap, i % 4); };
+
+  const advance = dt => {
+    for (const r of rockets) {
+      if (!r.on) continue;
+      r.t += dt;
+      if (r.t >= r.time) { r.on = false; burst(r.kind, r.x1, r.y1); }
+    }
+    for (let i = 0; i < MAX; i++) {
+      if (!life[i]) continue;
+      if ((age[i] += dt) >= life[i]) { life[i] = 0; free[spare++] = i; continue; }
+      const k = drag[i], e = Math.exp(-k * dt), gone = (1 - e) / k, rel = vy[i] - sink[i];
+      x[i] += vx[i] * gone; y[i] += sink[i] * dt + rel * gone;
+      vx[i] *= e; vy[i] = sink[i] + rel * e;
+      if ((since[i] += dt) >= step[i]) {
+        const p = i * 8;
+        since[i] = 0;
+        past.copyWithin(p + 2, p, p + 6);
+        past[p] = x[i]; past[p + 1] = y[i];
+      }
+    }
+  };
+
+  const stroke = (style, width, alpha) => {
+    ctx.strokeStyle = style; ctx.lineWidth = width; ctx.globalAlpha = alpha; ctx.stroke();
+  };
+  const busy = () => spare < MAX || rockets.some(r => r.on && r.t >= 0);
+
+  const draw = () => {
+    const active = busy();
+    if (!active && !dirty) return;
+    dirty = active;
+    ctx.clearRect(0, 0, w + 2, h + 2);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = ctx.lineJoin = 'round';
+
+    first.fill(-1);
+    for (let i = 0; i < MAX; i++) {
+      if (!life[i]) continue;
+      const spent = age[i] / life[i];
+      let alpha = Math.min(1, (1 - spent) * 2.2);
+      if (spent > .62 && Math.sin(i * 7.3 + age[i] * 38) < 0) alpha *= .2; // twinkle
+      const key = colour[i] * 4 + Math.max(0, Math.ceil(alpha * 4) - 1);
+      next[i] = first[key]; first[key] = i;
+    }
+    first.forEach((head, key) => {
+      if (head < 0) return;
+      const c = COLOURS[key >> 2], alpha = (key % 4 + 1) / 4;
+      ctx.beginPath();
+      for (let i = head; i >= 0; i = next[i]) {
+        const p = i * 8;
+        ctx.moveTo(past[p + 2], past[p + 3]); ctx.lineTo(past[p + 4], past[p + 5]); ctx.lineTo(past[p + 6], past[p + 7]);
+      }
+      stroke(c, 1.5, alpha * .45);
+      ctx.beginPath();
+      for (let i = head; i >= 0; i = next[i]) {
+        const p = i * 8;
+        ctx.moveTo(x[i], y[i]); ctx.lineTo(past[p], past[p + 1]); ctx.lineTo(past[p + 2], past[p + 3]);
+      }
+      stroke(c, 2.6, alpha);
+    });
+
+    for (const r of rockets) {
+      if (!r.on || r.t < 0) continue;
+      const at = t => {
+        const u = Math.max(0, t / r.time), rise = u * (2 - u);
+        return [r.x0 + (r.x1 - r.x0) * u, r.y0 + (r.y1 - r.y0) * rise];
+      };
+      for (let j = 0; j < 3; j++) {
+        ctx.beginPath();
+        ctx.moveTo(...at(r.t - j * .07)); ctx.lineTo(...at(r.t - (j + 1) * .07));
+        stroke(COLOURS[GOLD], 2.4 - j * .6, .9 - j * .3);
+      }
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  // reduced motion: three bursts, simulated off screen and painted once; the seed keeps it stable across resizes
+  const still = () => {
+    let s = seed * 7919;
+    rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+    life.fill(0); spare = MAX;
+    free.forEach((_, i) => free[i] = i);
+    [[.18, .28], [.83, .22], [.73, .52]].forEach(([fx, fy], i) =>
+      burst((seed + 2 + i) % 4, w * (fx + rand(-.05, .05)), h * (fy + rand(-.04, .04))));
+    step.fill(.07); // longer streaks, so a frozen burst still reads as motion
+    for (let i = 0; i < 40; i++) advance(1 / 60);
+    dirty = true;
+    draw();
+  };
+
+  const size = () => {
+    const cw = host.clientWidth, ch = host.clientHeight;
+    if (cw === w && ch === h) return;
+    const scale = Math.min(devicePixelRatio || 1, 1.5);
+    w = cw; h = ch;
+    canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    if (STILL) still();
+  };
+
+  const stop = () => {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(raf);
+    watcher.disconnect();
+    card.remove(); canvas.remove();
+    onClose?.();
+  };
+  const close = () => {
+    if (done || closing) return;
+    closing = true;
+    card.remove();
+    for (const r of rockets) if (r.t < 0) r.on = false;
+    if (STILL || !busy()) stop();
+  };
+
+  const frame = now => {
+    raf = requestAnimationFrame(frame);
+    if (document.hidden) { last = null; return; }
+    const dt = last === null ? 0 : Math.max(0, Math.min(.05, (now - last) / 1000));
+    last = now;
+    clock += dt;
+    if (!closing && clock >= due) {
+      launch();
+      due = clock + (clock < 25 ? rand(.55, 1.1) : rand(5, 9));
+    }
+    advance(dt);
+    draw();
+    if (closing && !busy()) stop();
+  };
+
+  explore.addEventListener('click', close);
+  more.addEventListener('click', () => {
+    if (done || closing) return;
+    if (STILL) { seed++; still(); } else volley(10, .11);
+  });
+
+  host.append(canvas, card);
+  if (note && note.scrollHeight > note.clientHeight) note.tabIndex = 0;
+  const watcher = new ResizeObserver(size);
+  size();
+  watcher.observe(host);
+  if (!STILL) { volley(6, .22); raf = requestAnimationFrame(frame); }
+
+  return { stop };
+};
+
 const $ = id => document.getElementById(id);
 const fail = t => { $('fail').textContent = t; $('fail').hidden = false; throw new Error(t); };
 
@@ -640,12 +1154,32 @@ $('save').onclick = () => {
 $('copy').onclick = async () => { const s = pack(view); try { await navigator.clipboard.writeText(s); note('Location copied.'); } catch { $('goto').value = s; $('goto').select(); note('Copy the selected text in the location box.'); } };
 $('goform').onsubmit = e => { e.preventDefault(); const p = unpack($('goto').value); if (!p) { note('That is not a location. Paste the three numbers from Copy location.'); return; } flyTo(p); if (phone) setPanel(false); };
 
+// Opening a shared link: put on its look, float in to the place, then the greeting and fireworks.
+let party = null;
+const openLink = async hash => {
+  const got = await decodeShare(hash); if (!got) { note('This share link is damaged, so it could not be opened.'); return false; }
+  const { look: l, copy: c } = got.state; let { x, y, r } = got.state;
+  halt(); spin = null; Object.assign(look, l); copy = c; setPanel(false); if (party) party.stop();
+  party = startParty({ host: $('room'), message: got.message, onClose: () => { party = null; } });
+  // Frame the shared spot in the space the card leaves free.
+  const { width: w, height: h } = $('room').getBoundingClientRect(), taken = Math.min(h * .45, document.querySelector('.party').getBoundingClientRect().bottom), small = Math.min(w, h);
+  r = clampR(r + Math.log2(small / Math.min(w, h - taken))); const e = Math.floor(r), [dx, dy] = toPlane([0, taken / small]), k = 2 ** (r - e); x += big(dx * k, e); y += big(dy * k, e);
+  Object.assign(view, { x, y, r: smooth ? Math.max(r, Math.min(HOME.r + .6, r + 5)) : r }); showLook(); touch(); if (smooth) flyTo({ x, y, r });
+  return true;
+};
+$('share').onclick = () => openShare({
+  getState: ({ upright }) => ({ ...view, look: { ...look, a: upright ? uprightOf(dressed()) : look.a }, copy }),
+  onOpen: openLink,
+});
+addEventListener('hashchange', () => { if (location.hash.startsWith('#s=')) openLink(location.hash); });
+
 const boot = async saved => {
   const raw = Uint8Array.from(atob(ENGINE), c => c.charCodeAt(0));
   blood = (await WebAssembly.instantiate(raw, {})).instance.exports; blood.__wasm_call_ctors();
   const p = saved && saved.at && unpack(saved.at); if (p) { Object.assign(view, p); Object.assign(look, saved.look); }
   else if (location.hash === '#snowman') { look.pal = SNOW; look.a = 90; Object.assign(view, STANDING); }
   setPanel(!phone); showLook(); showSaved(); resize(); new ResizeObserver(resize).observe(cv); requestAnimationFrame(frame);
+  if (!p && location.hash.startsWith('#s=')) openLink(location.hash);
 };
 const begin = d => boot(d).catch(e => { $('fail').textContent = 'The explorer could not start: ' + e.message; $('fail').hidden = false; });
 const hot = window.claude && window.claude.hot;
