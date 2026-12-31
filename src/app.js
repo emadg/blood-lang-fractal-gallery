@@ -472,7 +472,7 @@ $('to-photo').onclick = () => { halt(); openPhoto((async () => {
   return drawPhoto(cv, seen ? { x, y, unit: 2 ** (c.s - view.r) * m } : { x: W / 2, y: H / 2, unit: m }, met.size);
 })(), met.size); };
 $('music').onclick = () => $('music').setAttribute('aria-pressed', music.toggle());
-$('share').onclick = () => openShare({
+for (const b of document.querySelectorAll('.send')) b.onclick = () => openShare({
   getState: ({ upright }) => ({ ...view, look: { ...look, a: upright ? uprightOf(dressed()) : look.a }, copy }),
   onOpen: openLink,
 });
