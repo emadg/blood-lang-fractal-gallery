@@ -39,12 +39,13 @@ const PALETTES = [
 const SNOW = PALETTES.length - 1;
 const HOME = { x: big(-.65, 0), y: 0n, r: Math.log2(1.3) };
 const view = { ...HOME };
-const look = { pal: 0, bands: .6, shift: .08, relief: .55, detail: 0, cycle: false, turn: false };
+const look = { pal: 0, bands: .6, shift: .08, relief: .55, detail: 0, cycle: false, a: 0 };
 const smooth = !matchMedia('(prefers-reduced-motion:reduce)').matches;
 const phone = matchMedia('(max-width:820px)').matches;
 let changed = 0, version = 1, flight = null, moving = 0;
-// The picture can be turned 90 degrees clockwise: screen offsets become plane offsets.
-const toPlane = ([x, y]) => look.turn ? [-y, x] : [x, y];
+// look.a is how far the picture is turned clockwise, in degrees. Screen offsets turn into plane offsets.
+const rot = a => [Math.cos(a * Math.PI / 180), Math.sin(a * Math.PI / 180)], whole = a => (a % 360 + 360) % 360;
+const toPlane = ([x, y]) => { const [c, s] = rot(look.a); return [x * c - y * s, x * s + y * c]; };
 const touch = () => { changed = performance.now(); version++; };
 let boost = 1;                              // doubles while pixels still escape near the limit
 const LIMIT = 250000, maxIter = r => Math.round(Math.min(LIMIT, (500 + 80 * Math.max(0, HOME.r - r)) * boost * 2 ** look.detail));
@@ -116,7 +117,7 @@ const BUDGET = 9;                           // milliseconds of iterating per fra
 let job = null, shown = null, rate = 4e7, lo = 0, hi = 60, loT = 0, hiT = 60, first = true, dirty = true;
 const JIT = [[0, 0], [.5, .25], [-.25, .5], [.25, -.5]];
 const start = coarse => {
-  const v = { ...view, turn: look.turn }, iters = maxIter(v.r), slot = slots.find(s => !shown || s !== shown.slot), div = coarse ? (phone ? 2 : 2.5) : 1;
+  const v = { ...view, a: look.a }, iters = maxIter(v.r), slot = slots.find(s => !shown || s !== shown.slot), div = coarse ? (phone ? 2 : 2.5) : 1;
   job = { v, version, coarse, slot, iters, w: Math.ceil(W / div), h: Math.ceil(H / div), n: 0, layer: 0, ref: refFor(v, iters), born: performance.now(), probe: performance.now(), stop: Infinity };
 };
 const sample = j => {                       // read a 48 x 48 summary back from the GPU
@@ -131,7 +132,7 @@ const colour = (j, count) => {
   gl.useProgram(pCol.p); const u = pCol.u; bind(0, j.slot.res, gl.TEXTURE_2D_ARRAY); bind(1, palTex); gl.uniform1i(u.uR, 0); gl.uniform1i(u.uP, 1); gl.uniform1i(u.uCount, count); gl.uniform2i(u.uLim, j.w - 1, j.h - 1);
   gl.uniform1f(u.uLo, lo); gl.uniform1f(u.uHi, hi); gl.uniform1f(u.uBands, 2 ** look.bands * .5); gl.uniform1f(u.uShift, look.shift); gl.uniform1f(u.uRelief, look.relief);
   gl.uniform3f(u.uInk, ...rgb(PALETTES[look.pal][1]).map(c => c / 255)); 
-  const snow = look.pal === SNOW, b = snow ? bodyAt(j.v) : [0, 0, 0, 0, 0]; gl.uniform1f(u.uSlack, b[4]); gl.uniform1f(u.uSnow, snow ? 1 : 0); gl.uniform1f(u.uTurn, j.v.turn ? 1 : 0); gl.uniform2f(u.uSize, j.w, j.h); gl.uniform2f(u.uAt, b[0], b[1]); gl.uniform2f(u.uPer, b[2], b[3]);
+  const snow = look.pal === SNOW, b = snow ? bodyAt(j.v) : [0, 0, 0, 0, 0]; gl.uniform1f(u.uSlack, b[4]); gl.uniform1f(u.uSnow, snow ? 1 : 0); gl.uniform2f(u.uRot, ...rot(j.v.a)); gl.uniform2f(u.uSize, j.w, j.h); gl.uniform2f(u.uAt, b[0], b[1]); gl.uniform2f(u.uPer, b[2], b[3]);
   draw(j.slot.img.f, j.w, j.h);
 };
 // Which snowman to dress: the whole set, or the tiny copy we last flew to. s is log2 of its size, a its tilt.
@@ -152,7 +153,7 @@ const work = dt => {
   const steps = Math.max(8, Math.min(timer ? 30000 : 4000, Math.round(rate / px)));
   let todo = Math.min(steps, j.iters - j.n);
   gl.useProgram(pStep.p); const u = pStep.u; gl.uniform1i(u.uS, 0); gl.uniform1i(u.uO, 1); bind(1, j.ref.t);
-  gl.uniform2f(u.uSize, j.w, j.h); gl.uniform2f(u.uJit, ...jit); gl.uniform2f(u.uOff, ox, oy); gl.uniform1f(u.uM, 2 ** (j.v.r - e)); gl.uniform1f(u.uTurn, j.v.turn ? 1 : 0); gl.uniform1i(u.uE, e); gl.uniform1i(u.uEnd, j.ref.end);
+  gl.uniform2f(u.uSize, j.w, j.h); gl.uniform2f(u.uJit, ...jit); gl.uniform2f(u.uOff, ox, oy); gl.uniform1f(u.uM, 2 ** (j.v.r - e)); gl.uniform2f(u.uRot, ...rot(j.v.a)); gl.uniform1i(u.uE, e); gl.uniform1i(u.uEnd, j.ref.end);
   let q = null; if (timer) { q = spare.pop() || gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, q); queries.push({ q, full: todo === steps }); }
   while (todo > 0) { const s = Math.min(todo, 500); gl.uniform1i(u.uN, j.n); gl.uniform1i(u.uSteps, s); bind(0, state[0].t); draw(state[1].f, j.w, j.h); state.reverse(); j.n += s; todo -= s; }
   if (q) gl.endQuery(timer.TIME_ELAPSED_EXT);
@@ -173,6 +174,7 @@ const work = dt => {
   if (!j.layer) { levels(s, first); shown = j; j.live = false; }
   log(j.coarse ? 'coarse' : 'layer' + j.layer, performance.now() - j.born, j.iters + ' iters'); j.born = performance.now();
   j.layer++; j.n = 0; j.stop = Infinity; dirty = true; colour(j, j.layer);
+  if (j.layer === 1 && !j.coarse && look.pal === SNOW && !flight && !moving) dressNearby();
   if (j.coarse || j.layer === LAYERS) job = null;
 };
 const levels = (s, snap) => {
@@ -203,6 +205,20 @@ const sizeOf = (c, n, P) => {
   for (let t = 0; t < 12; t++) { let d = [0n, 0n]; z = [0n, 0n]; for (let i = 0; i < 2 * n; i++) { [z, d] = step(z, d, h); if (lg(z) > 6) return { s: rough[0], a: rough[1] }; } const v = div(z, d); if (!v) break; h = [h[0] - v[0], h[1] - v[1]]; if (lg(v) < rough[0] - 30) { const e = polar([c[0] - h[0], c[1] - h[1]]); if (Math.abs(e[0] - rough[0]) < 1) return { s: e[0], a: e[1] }; break; } }
   return { s: rough[0], a: rough[1] };
 };
+// Dress the copy the view has stopped at, if it is a new one. Uses the sample just read back.
+const dressNearby = () => {
+  if (view.r > -1.5 || (copy && bodyAt(view)[4])) return;
+  const j = shown, m = Math.min(j.w, j.h); let at = null, near = 1.2;
+  for (let i = 0; i < GRID * GRID; i++) { if (gridF[i * 4] >= 0) continue; const q = [((i % GRID + .5) / GRID - .5) * 2 * j.w / m, ((Math.floor(i / GRID) + .5) / GRID - .5) * 2 * j.h / m], d = Math.hypot(...q); if (d < near) { near = d; at = q; } }
+  if (!at) return;
+  const P = Math.min(F, Math.ceil(-view.r * 2.2 + 140)), { lg, div, step } = field(P), cut = b => b >> BigInt(F - P), e = Math.floor(view.r), k = 2 ** (view.r - e), q = toPlane(at), until = performance.now() + 60;
+  let c = [cut(view.x + big(q[0] * k, e)), cut(view.y + big(q[1] * k, e))], z = [0n, 0n], d = [0n, 0n], n = 0;
+  for (let i = 1; i < 20000; i++) { [z, d] = step(z, d, c); if (lg(z) < lg(d) + view.r - .5) { n = i; break; } if (!(i & 127) && performance.now() > until) return; }
+  if (!n) return;
+  for (let t = 0; ; t++) { if (t > 30 || performance.now() > until) return; z = [0n, 0n]; d = [0n, 0n]; for (let i = 0; i < n; i++) [z, d] = step(z, d, c); if (lg(z) > 60) return; const s = div(z, d); if (!s) return; c = [c[0] - s[0], c[1] - s[1]]; if (lg(s) < 12 - P) break; }
+  const got = measure(c, n, P); if (got.s > view.r + 3 || got.s < view.r - 6) return;
+  copy = { x: c[0] << BigInt(F - P), y: c[1] << BigInt(F - P), ...got }; recolour = true;
+};
 const findCopy = () => {
   if (!shown) return null;
   sampleSlot(shown); const m = Math.min(shown.w, shown.h), spots = [], until = performance.now() + 700, r0 = view.r;
@@ -229,14 +245,15 @@ const findCopy = () => {
   return best;
 };
 const present = () => {
-  gl.useProgram(pShow.p); const u = pShow.u, live = job && job.live && job.v.turn === look.turn ? job : null, old = shown && shown.v.turn === look.turn ? shown : null;
-  [[old, 'A', 0], [live, 'B', 1]].forEach(([j, k, n]) => {
+  gl.useProgram(pShow.p); const u = pShow.u, live = job && job.live ? job : null;
+  [[shown, 'A', 0], [live, 'B', 1]].forEach(([j, k, n]) => {
     gl.uniform1i(u['u' + k], n); bind(n, (j ? j.slot : slots[n]).img.t);
-    if (!j) { gl.uniform4f(u['uD' + k], 0, 0, W, H); gl.uniform3f(u['uT' + k], 0, 0, 1); return; }
+    if (!j) { gl.uniform4f(u['uD' + k], 0, 0, W, H); gl.uniform3f(u['uT' + k], 0, 0, 1); gl.uniform2f(u['uR' + k], 1, 0); return; }
     const gap = view.r - j.v.r, cap = gap < 40, e = Math.floor(j.v.r), m = 2 ** (j.v.r - e);
     gl.uniform4f(u['uD' + k], cap ? j.w : 0, j.h, W, H);
+    const [jc, js] = rot(j.v.a); gl.uniform2f(u['uR' + k], ...rot(look.a - j.v.a));
     const dx = num(view.x - j.v.x, e) / m, dy = num(view.y - j.v.y, e) / m;
-    gl.uniform3f(u['uT' + k], j.v.turn ? dy : dx, j.v.turn ? -dx : dy, 2 ** Math.min(gap, 40));
+    gl.uniform3f(u['uT' + k], dx * jc + dy * js, dy * jc - dx * js, 2 ** Math.min(gap, 40));
   });
   gl.uniform1f(u.uTime, look.pal === SNOW ? (smooth ? performance.now() / 1000 % 3600 : 5) : -1);
   gl.uniform2f(u.uSize, W, H); gl.uniform3f(u.uBack, ...rgb(PALETTES[look.pal][1]).map(c => c / 255)); draw(null, W, H);
@@ -263,12 +280,20 @@ const fly = dt => {
   touch();
 };
 
+// The head of a copy points along its tilt plus 180 degrees; this turns it to the top of the screen.
+let spin = null;
+const uprightOf = c => whole(c.a * 180 / Math.PI + 90);
+const dressed = () => copy && bodyAt(view)[4] ? copy : WHOLE;
+const turnTo = (a, wait = 0) => { const by = (whole(a - look.a) + 180) % 360 - 180; if (!smooth) { look.a = whole(a); touch(); } else spin = Math.abs(by) < .01 ? null : { from: look.a, by, t: -wait, d: .5 + Math.abs(by) / 180 }; };
+
 /* ---------- Main loop ---------- */
 let last = 0, lastMag = '';
 const frame = now => {
   requestAnimationFrame(frame); const dt = now - last; last = now; const sec = Math.min(.25, dt / 1000);
   if (!W || document.hidden) return;
   if (flight) fly(sec);
+  if (spin) { spin.t += sec; const k = Math.max(0, Math.min(1, spin.t / spin.d)); if (k) { look.a = whole(spin.from + spin.by * k * k * (3 - 2 * k)); touch(); } if (k === 1) spin = null; }
+  if (document.activeElement !== $('angle')) $('angle').value = look.a;
   if (moving) {
     // Slow down rather than outrun the picture.
     const lag = shown ? Math.abs(shown.v.r - view.r) : 0, r = clampR(view.r - moving * 1.5 * Math.max(.15, Math.min(1, 1.9 - lag)) * sec);
@@ -304,10 +329,11 @@ const sync = () => { $('dive').setAttribute('aria-pressed', !!(flight && flight.
 const dive = () => {
   if (flight && flight.dive) { halt(); return; } halt();
   const to = findCopy(); if (!to) { note('No tiny copy found here. Move so the colourful edge of the set is near the middle, then dive again.'); return; }
-  copy = { x: to.x, y: to.y, ...to.copy }; flyTo(to, 2.6); sync();
+  copy = { x: to.x, y: to.y, ...to.copy }; flyTo(to, 2.6); if (look.pal === SNOW) turnTo(uprightOf(copy), .8); sync();
 };
 const rise = () => { const was = moving; halt(); if (!was) { moving = -1; sync(); } };
-const home = () => flyTo(look.turn ? { ...HOME, x: big(-.55, 0), r: HOME.r + .42 } : HOME);
+const STANDING = { ...HOME, x: big(-.55, 0), r: HOME.r + .42 };
+const home = () => { const up = look.pal === SNOW; flyTo(up ? STANDING : HOME); turnTo(up ? 90 : 0); };
 const pts = new Map(); let pinch = null;
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, unit(e)); pinch = null; halt(); });
 cv.addEventListener('pointermove', e => {
@@ -322,7 +348,7 @@ cv.addEventListener('dblclick', e => { const q = unit(e), m = 2 ** (view.r - Mat
 addEventListener('keydown', e => {
   if (/^(INPUT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key;
   const pan = { ArrowLeft: [-.18, 0], ArrowRight: [.18, 0], ArrowUp: [0, .18], ArrowDown: [0, -.18] }[k];
-  if (pan) { halt(); move(...toPlane(pan)); } else if (k === '+' || k === '=') { halt(); zoomAt([0, 0], -.4); } else if (k === '-') { halt(); zoomAt([0, 0], .4); } else if (k === 'd' || k === 'D') dive(); else if (k === 'u' || k === 'U') rise(); else if (k === 'h' || k === 'H') home(); else if (k === 'Escape') halt(); else return;
+  if (pan) { halt(); move(...toPlane(pan)); } else if (k === '+' || k === '=') { halt(); zoomAt([0, 0], -.4); } else if (k === '-') { halt(); zoomAt([0, 0], .4); } else if (k === 'd' || k === 'D') dive(); else if (k === 'u' || k === 'U') rise(); else if (k === 'h' || k === 'H') home(); else if (k === '[' || k === ']') { spin = null; look.a = whole(look.a + (k === ']' ? 7.5 : -7.5)); touch(); } else if (k === 'Escape') halt(); else return;
   e.preventDefault();
 });
 $('dive').onclick = dive; $('rise').onclick = rise; $('home').onclick = home;
@@ -331,16 +357,15 @@ $('depthr').oninput = e => { halt(); view.r = HOME.r - e.target.value ** 2 * (HO
 const setPanel = open => { $('panel').hidden = !open; $('menu').setAttribute('aria-expanded', open); };
 $('menu').onclick = () => setPanel($('panel').hidden);
 const drawPals = () => { $('pals').innerHTML = PALETTES.map(([n, , s], i) => `<button aria-label="${n}" title="${n}" aria-pressed="${i === look.pal}" ${i === SNOW ? 'class="snow" ' : ''}style="background:linear-gradient(100deg,${i === SNOW ? '#9fd3ea,#fff 35%,#fff 65%,#9fd3ea' : s.split(' ').join(',')})">${i === SNOW ? 'Snowman' : ''}</button>`).join(''); [...$('pals').children].forEach((b, i) => b.onclick = () => { pick(i); showLook(); $('pals').children[i].focus(); }); };
-let turnedBefore = false;
-const setTurn = on => { if (on === look.turn) return; const wide = view.r > HOME.r - 1; look.turn = on; touch(); if (wide) home(); };
-const pick = i => {                         // Snowman stands the set up; leaving it puts the old turn back
-  const was = look.pal === SNOW; look.pal = i;
-  if (i === SNOW && !was) { turnedBefore = look.turn; setTurn(true); } else if (was && i !== SNOW) setTurn(turnedBefore);
+const pick = i => {                         // Snowman stands the set up; leaving it lays it down again
+  const was = look.pal === SNOW; look.pal = i; if ((i === SNOW) === was) return;
+  if (view.r > HOME.r - 1) home(); else turnTo(i === SNOW ? uprightOf(dressed()) : 0);
 };
-const showLook = () => { $('turn').checked = look.turn; for (const k of ['bands', 'shift', 'relief', 'detail']) $(k).value = look[k]; $('cycle').checked = look.cycle; drawPals(); setPalette(); recolour = true; };
+const showLook = () => { for (const k of ['bands', 'shift', 'relief', 'detail']) $(k).value = look[k]; $('cycle').checked = look.cycle; drawPals(); setPalette(); recolour = true; };
 for (const k of ['bands', 'shift', 'relief']) $(k).oninput = e => { look[k] = +e.target.value; recolour = true; };
 $('detail').oninput = e => { look.detail = +e.target.value; touch(); };
-$('turn').onchange = e => setTurn(e.target.checked);
+$('angle').oninput = e => { spin = null; look.a = whole(+e.target.value); touch(); };
+$('quarter').onclick = () => turnTo((spin ? spin.from + spin.by : look.a) + 90); $('upright').onclick = () => turnTo(uprightOf(dressed()));
 $('cycle').onchange = e => look.cycle = e.target.checked;
 
 const L = LANDMARKS, at = (k, mag, dx) => ({ x: parse(L[k][0]), y: parse(L[k][1]), r: dx === undefined ? HOME.r - mag * Math.LOG2E * Math.LN10 : L[k][2] + dx });
@@ -358,7 +383,7 @@ const PLACES = [
 ];
 $('places').innerHTML = PLACES.map(([n, p]) => `<button>${n}<small>${UP10((HOME.r - p.r) * Math.log10(2))}</small></button>`).join('');
 function UP10(l) { return l < 4 ? Math.round(10 ** l).toLocaleString('en') + '×' : '10' + UP(Math.round(l)) + '×'; }
-[...$('places').children].forEach((b, i) => b.onclick = () => { if (look.pal !== SNOW) look.pal = PLACES[i][2]; showLook(); const [, p, , n] = PLACES[i]; if (n) copy = { x: p.x, y: p.y, ...measure([p.x, p.y], n, F) }; flyTo(PLACES[i][1]); if (phone) setPanel(false); });
+[...$('places').children].forEach((b, i) => b.onclick = () => { if (look.pal !== SNOW) look.pal = PLACES[i][2]; showLook(); const [, p, , n] = PLACES[i]; if (n) copy = { x: p.x, y: p.y, ...measure([p.x, p.y], n, F) }; if (n && look.pal === SNOW) turnTo(uprightOf(copy), .8); flyTo(PLACES[i][1]); if (phone) setPanel(false); });
 
 /* ---------- Saving and sharing ---------- */
 const pack = v => { const d = Math.max(6, Math.ceil((HOME.r - v.r) * Math.log10(2)) + 5); return `${text(v.x, Math.min(d, 316))} ${text(v.y, Math.min(d, 316))} ${v.r.toFixed(3)}`; };
@@ -370,7 +395,7 @@ const showSaved = () => {
   views.forEach((v, i) => {
     const p = unpack(String(v.at)); if (!p) return; const d = document.createElement('div'), b = document.createElement('button'), im = new Image(), x = document.createElement('button');
     im.src = /^data:image\/jpeg/.test(v.img) ? v.img : ''; im.alt = ''; const label = UP10((HOME.r - p.r) * Math.log10(2)); b.append(im, label); b.setAttribute('aria-label', 'Open view at ' + label);
-    b.onclick = () => { Object.assign(look, { turn: false }, v.look); if (v.copy) copy = { x: parse(v.copy.x), y: parse(v.copy.y), s: v.copy.s, a: v.copy.a }; if (!PALETTES[look.pal]) look.pal = 0; showLook(); flyTo(p); if (phone) setPanel(false); };
+    b.onclick = () => { Object.assign(look, { a: v.look.turn ? 90 : 0 }, v.look); if (v.copy) copy = { x: parse(v.copy.x), y: parse(v.copy.y), s: v.copy.s, a: v.copy.a }; if (!PALETTES[look.pal]) look.pal = 0; showLook(); flyTo(p); if (phone) setPanel(false); };
     x.className = 'x'; x.innerHTML = '<i>×</i>'; x.setAttribute('aria-label', 'Delete this view'); x.onclick = () => { views.splice(i, 1); store(); showSaved(); }; d.append(b, x); $('saved').append(d);
   });
 };
@@ -385,7 +410,7 @@ const boot = async saved => {
   const raw = Uint8Array.from(atob(ENGINE), c => c.charCodeAt(0));
   blood = (await WebAssembly.instantiate(raw, {})).instance.exports; blood.__wasm_call_ctors();
   const p = saved && saved.at && unpack(saved.at); if (p) { Object.assign(view, p); Object.assign(look, saved.look); }
-  else if (location.hash === '#snowman') { look.pal = SNOW; look.turn = true; Object.assign(view, { x: big(-.55, 0), r: HOME.r + .42 }); }
+  else if (location.hash === '#snowman') { look.pal = SNOW; look.a = 90; Object.assign(view, STANDING); }
   setPanel(!phone); showLook(); showSaved(); resize(); new ResizeObserver(resize).observe(cv); requestAnimationFrame(frame);
 };
 const begin = d => boot(d).catch(e => { $('fail').textContent = 'The explorer could not start: ' + e.message; $('fail').hidden = false; });

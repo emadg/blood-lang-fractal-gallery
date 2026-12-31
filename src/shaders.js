@@ -9,7 +9,7 @@ precision highp float; precision highp int; precision highp sampler2D; precision
 // the reference it restarts against the orbit of zero, which avoids the usual glitches.
 const STEP = HEAD + `
 uniform usampler2D uS; uniform sampler2D uO;
-uniform vec2 uSize, uJit, uOff; uniform float uM, uTurn;
+uniform vec2 uSize, uJit, uOff; uniform float uM; uniform vec2 uRot;
 uniform int uE, uN, uSteps, uEnd;
 out uvec4 o;
 float p2(int n){ return n < -126 ? 0. : uintBitsToFloat(uint(min(n,127)+127)<<23); }
@@ -21,7 +21,7 @@ void norm(inout vec2 w, inout int e){
 vec4 ref(int m){ return texelFetch(uO, ivec2(m&2047, m>>11), 0); }
 void main(){
   vec2 px = gl_FragCoord.xy + uJit - .5*uSize;
-  if (uTurn>0.) px = vec2(-px.y, px.x);
+  px = vec2(px.x*uRot.x-px.y*uRot.y, px.x*uRot.y+px.y*uRot.x);
   vec2 dc = (px*2./min(uSize.x,uSize.y))*uM + uOff;
   vec2 w; int e, m;
   if (uN==0) { w = vec2(0); e = uE; m = 0; }
@@ -59,7 +59,7 @@ void main(){ uvec4 s = texelFetch(uS, ivec2(uGrid.x>0. ? gl_FragCoord.xy*uGrid :
 const COLOUR = HEAD + `
 uniform usampler2DArray uR; uniform sampler2D uP; uniform int uCount; uniform ivec2 uLim;
 uniform float uLo, uHi, uBands, uShift, uRelief; uniform vec3 uInk; out vec4 o;
-uniform float uSnow, uTurn, uSlack; uniform vec2 uSize, uAt, uPer;
+uniform float uSnow, uSlack; uniform vec2 uRot, uSize, uAt, uPer;
 // The snowman: p is a position in the whole set, or in a tiny copy, measured from its centre.
 // Turned clockwise, the main body is the big ball, the disc at -1 the head, the bulb above it the hat.
 float disc(vec2 p, vec2 c, float r, float w){ return 1.-smoothstep(r-w, r+w, length(p-c)); }
@@ -91,7 +91,7 @@ void main(){
   ivec2 p = ivec2(gl_FragCoord.xy); vec3 sum = vec3(0); float a = 1.;
   for (int l=0; l<uCount; l++) {
     float v = mu(p,l); vec3 c = uInk;
-    if (uSnow>0. && v<0. && v>-1.5) { vec2 s = (gl_FragCoord.xy-.5*uSize)*2./min(uSize.x,uSize.y); if (uTurn>0.) s = vec2(-s.y,s.x);
+    if (uSnow>0. && v<0. && v>-1.5) { vec2 s = (gl_FragCoord.xy-.5*uSize)*2./min(uSize.x,uSize.y); s = vec2(s.x*uRot.x-s.y*uRot.y, s.x*uRot.y+s.y*uRot.x);
       c = snowman(uAt+vec2(s.x*uPer.x-s.y*uPer.y, s.x*uPer.y+s.y*uPer.x), max(length(uPer)*1.5/min(uSize.x,uSize.y), 1e-6), uSlack); }
     if (v < -1.5) { a = 0.; c = vec3(0); }
     else if (v >= 0.) {
@@ -111,10 +111,11 @@ void main(){
 }`;
 
 const SHOW = HEAD + `
-uniform sampler2D uA, uB; uniform vec3 uTA, uTB; uniform vec4 uDA, uDB; uniform vec2 uSize; uniform vec3 uBack; uniform float uTime; out vec4 o;
+uniform sampler2D uA, uB; uniform vec3 uTA, uTB; uniform vec2 uRA, uRB; uniform vec4 uDA, uDB; uniform vec2 uSize; uniform vec3 uBack; uniform float uTime; out vec4 o;
 float rnd(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
-// T: offset.xy, scale.  D: used region in pixels, texture size.
-vec4 get(sampler2D s, vec3 T, vec4 D, vec2 q){
+// T: offset.xy, scale.  R: how far the view has turned since.  D: used region in pixels, texture size.
+vec4 get(sampler2D s, vec3 T, vec4 D, vec2 R, vec2 q){
+  q = vec2(q.x*R.x-q.y*R.y, q.x*R.y+q.y*R.x);
   if (D.x < 1.) return vec4(0);
   vec2 u = (q*T.z + T.xy)*min(D.x,D.y)*.5 + .5*D.xy;
   if (any(lessThan(u,vec2(0))) || any(greaterThan(u,D.xy))) return vec4(0);
@@ -122,7 +123,7 @@ vec4 get(sampler2D s, vec3 T, vec4 D, vec2 q){
 }
 void main(){
   vec2 q = (gl_FragCoord.xy-.5*uSize)*2./min(uSize.x,uSize.y);
-  vec4 a = get(uA,uTA,uDA,q), b = get(uB,uTB,uDB,q);
+  vec4 a = get(uA,uTA,uDA,uRA,q), b = get(uB,uTB,uDB,uRB,q);
   vec3 c = uBack; c = c*(1.-a.a)+a.rgb; c = c*(1.-b.a)+b.rgb;
   if (uTime >= 0.) for (int i=0; i<6; i++) {
     float k = float(i), s = 2.6+k*1.9; vec2 u = q*s; u.y += uTime*(1.15+.12*k); u.x += .35*sin(uTime*.5+k*1.7+u.y*.35)+k*7.3;
