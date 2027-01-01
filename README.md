@@ -21,7 +21,8 @@ of the whole set, with a heart-shaped body, a head and two hands; round bulbs do
 When Dive takes too long to find one, it asks for help: click a shape and the page checks that one only.
 
 The camera button makes a picture of the snowman on screen with your count, to save, copy or share. It is
-drawn on your device and never uploaded.
+drawn on your device and never uploaded. In the other colours, the share icons are about exploring the set
+instead of the snowman count.
 
 - `engine/`: Blood code that computes one high-precision orbit per view, compiled to `engine.wasm`.
   It also supports four other fractal families that the page does not use yet.

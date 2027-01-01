@@ -194,10 +194,10 @@ const dressNearby = () => {                 // uses the sample just read back
 // Snowmen found: each tiny one counts once, on this device. A snowman is known by its place, to a quarter of its size.
 let met = new Set(); try { met = new Set(JSON.parse(localStorage.getItem('snowmen')) || []); } catch { }
 const SITE = 'https://snowman.emadgohari.com/';
-const tally = () => {                       // the count, and links that post it
-  const n = met.size, many = n.toLocaleString('en'), snowy = look.pal === SNOW; $('music').hidden = !snowy; music.show(snowy); $('found').hidden = !snowy; $('brag').hidden = !snowy || !n;
-  $('found').textContent = n ? `⛄ Snowmen found: ${many}` : '⛄ How many snowmen can you find? Press Dive.'; if (!n) return;
-  const say = `I found ${n === 1 ? 'a snowman' : many + ' snowmen'} hiding in the Mandelbrot set ⛄ How many can you find?`, both = encodeURIComponent(say + ' ' + SITE), site = encodeURIComponent(SITE);
+const tally = () => {                       // the count, and links that post it; other colours have no count, so they share the page
+  const n = met.size, many = n.toLocaleString('en'), snowy = look.pal === SNOW; $('music').hidden = !snowy; music.show(snowy); $('found').hidden = !snowy; $('brag').hidden = snowy && !n;
+  $('found').textContent = n ? `⛄ Snowmen found: ${many}` : '⛄ How many snowmen can you find? Press Dive.';
+  const say = snowy ? `I found ${n === 1 ? 'a snowman' : many + ' snowmen'} hiding in the Mandelbrot set ⛄ How many can you find?` : 'I’m exploring the Mandelbrot set, a shape you can zoom into almost forever ✨ How deep can you go?', both = encodeURIComponent(say + ' ' + SITE), site = encodeURIComponent(SITE);
   $('to-x').href = `https://x.com/intent/post?text=${encodeURIComponent(say)}&url=${site}`; $('to-bluesky').href = 'https://bsky.app/intent/compose?text=' + both;
   $('to-whatsapp').href = 'https://wa.me/?text=' + both; $('to-facebook').href = 'https://www.facebook.com/sharer/sharer.php?u=' + site;
 };
@@ -467,13 +467,14 @@ const openLink = async hash => {
   Object.assign(view, { x, y, r: smooth ? Math.max(r, Math.min(HOME.r + .6, r + 5)) : r }); showLook(); touch(); if (smooth) flyTo({ x, y, r });
   return true;
 };
-// Wait for a sharp picture, then copy it along with where the snowman stands in it.
-$('to-photo').onclick = () => { halt(); openPhoto((async () => {
+// Wait for a sharp picture, then copy it along with where the snowman stands in it. Other colours show the whole view.
+$('to-photo').onclick = () => { halt(); const n = look.pal === SNOW ? met.size : 0; openPhoto((async () => {
   for (let i = 0; i < 100 && !(shown && shown.version === version && !shown.coarse && !job && !spin); i++) await new Promise(done => setTimeout(done, 50));
-  present(); const c = dressed(), e = Math.floor(view.r), k = 2 ** (view.r - e), [co, si] = rot(look.a), qx = num(c.x - view.x, e) / k, qy = num(c.y - view.y, e) / k, m = Math.min(W, H) / 2;
+  present(); if (!n) return drawPhoto(cv, { x: W / 2, y: H / 2, unit: Infinity }, 0);
+  const c = dressed(), e = Math.floor(view.r), k = 2 ** (view.r - e), [co, si] = rot(look.a), qx = num(c.x - view.x, e) / k, qy = num(c.y - view.y, e) / k, m = Math.min(W, H) / 2;
   const x = W / 2 + (qx * co + qy * si) * m, y = H / 2 - (qy * co - qx * si) * m, seen = x > 0 && x < W && y > 0 && y < H;
-  return drawPhoto(cv, seen ? { x, y, unit: 2 ** (c.s - view.r) * m } : { x: W / 2, y: H / 2, unit: m }, met.size);
-})(), met.size); };
+  return drawPhoto(cv, seen ? { x, y, unit: 2 ** (c.s - view.r) * m } : { x: W / 2, y: H / 2, unit: m }, n);
+})(), n); };
 $('music').onclick = () => $('music').setAttribute('aria-pressed', music.toggle());
 for (const b of document.querySelectorAll('.send')) b.onclick = () => openShare({
   getState: ({ upright }) => ({ ...view, look: { ...look, a: upright ? uprightOf(dressed()) : look.a }, copy }),
